@@ -1,5 +1,5 @@
 import { venuePlural } from "@shared/sport-copy";
-import { parseSport } from "@shared/sports";
+import { parseSport, SPORT_INFO } from "@shared/sports";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -57,7 +57,7 @@ export default function EstadiosScreen() {
           <Text style={styles.backText}>Mapa</Text>
         </Pressable>
         <Text style={[type.titulo, styles.title]} accessibilityRole="header" numberOfLines={2}>
-          {venuePlural(sport ?? "futebol")}: {nome ?? pais}
+          {sport ? `${venuePlural(sport)} (${SPORT_INFO[sport].label.toLowerCase()})` : "Estádios"}: {nome ?? pais}
         </Text>
         {total != null && (
           <Text style={type.suave}>

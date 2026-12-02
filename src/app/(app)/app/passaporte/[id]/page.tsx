@@ -62,9 +62,14 @@ async function Carimbo({ params, searchParams }: PageProps<"/app/passaporte/[id]
             <p className="mt-1 flex items-center gap-1 text-lg text-suave">
               <KitIcon name="location-pin" size={20} /> {where} · {v.stadium.country}
             </p>
-            <Link href={`/app/estadios/${v.stadium.id}`} className="mt-2 inline-block text-sm font-semibold text-estadio underline underline-offset-4">
-              Ver página do {v.sport === "futebol" ? "estádio" : "local"}
-            </Link>
+            {/* Local cadastrado pelo usuário ainda em análise não tem página */}
+            {v.stadium.pending ? (
+              <p className="mt-2 text-sm text-suave">Local cadastrado por você · em análise</p>
+            ) : (
+              <Link href={`/app/estadios/${v.stadium.id}`} className="mt-2 inline-block text-sm font-semibold text-estadio underline underline-offset-4">
+                Ver página do {v.sport === "futebol" ? "estádio" : "local"}
+              </Link>
+            )}
           </div>
 
           {isMatch && (v.home || v.away) && (

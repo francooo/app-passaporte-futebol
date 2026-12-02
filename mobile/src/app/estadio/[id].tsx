@@ -6,7 +6,9 @@ import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
 import { Capacity, PhotoCreditLine, place } from "@/components/stadium-bits";
 import { Ticket } from "@/components/ticket";
+import { UpcomingMatches } from "@/components/upcoming-matches";
 import { catalogApi, useLoad } from "@/lib/catalog";
+import { SPORT_INFO } from "@shared/sports";
 import { remoteImage } from "@/lib/remote-image";
 import { colors, font, radius, type } from "@/theme";
 
@@ -76,7 +78,7 @@ export default function EstadioScreen() {
               <Capacity value={s.capacity} needsReview={s.capacityNeedsReview} large />
             </View>
 
-            {(s.address || s.openedYear || s.clubs.length > 0 || s.website) && (
+            {(s.address || s.openedYear || s.clubs.length > 0 || s.website || s.sports.length > 0) && (
               <View style={styles.card}>
                 {s.address && (
                   <Info label="Endereço">
@@ -86,6 +88,18 @@ export default function EstadioScreen() {
                         © OpenStreetMap
                       </Text>
                     )}
+                  </Info>
+                )}
+                {s.sports.length > 0 && (
+                  <Info label={s.sports.length > 1 ? "Esportes" : "Esporte"}>
+                    <View style={styles.sports}>
+                      {s.sports.map((sp) => (
+                        <View key={sp} style={styles.sportItem}>
+                          <KitIcon name={SPORT_INFO[sp].icon} size={18} />
+                          <Text style={type.corpo}>{SPORT_INFO[sp].label}</Text>
+                        </View>
+                      ))}
+                    </View>
                   </Info>
                 )}
                 {s.openedYear != null && (
@@ -105,6 +119,12 @@ export default function EstadioScreen() {
                     </Text>
                   </Info>
                 )}
+              </View>
+            )}
+
+            {s.upcoming && s.upcoming.length > 0 && (
+              <View style={styles.card}>
+                <UpcomingMatches matches={s.upcoming} />
               </View>
             )}
 
@@ -137,6 +157,8 @@ export default function EstadioScreen() {
 }
 
 const styles = StyleSheet.create({
+  sports: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  sportItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   safe: { flex: 1, backgroundColor: colors.marfim },
   content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, gap: 16 },
   back: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },

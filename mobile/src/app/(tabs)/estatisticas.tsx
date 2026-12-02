@@ -157,6 +157,15 @@ export default function EstatisticasScreen() {
             )}
           </Panel>
 
+          {s.predictions.judged > 0 && (
+            <Panel title="Seus palpites">
+              <Text style={[type.titulo, styles.predictions]}>
+                {s.predictions.exact + s.predictions.winner} de {s.predictions.judged} certos · {s.predictions.exact} na mosca
+              </Text>
+              <Text style={[type.suave, styles.small]}>Na mosca = placar exato. Certo = acertou o vencedor ou o empate.</Text>
+            </Panel>
+          )}
+
           <Text style={type.suave}>
             {plural(total, "registro", "registros")} no total ({plural(s.visits, "visita", "visitas")} e {plural(s.matches, "partida", "partidas")}).
             {s.km != null ? ` Distâncias em linha reta, ida e volta a partir de ${s.homeCity?.split(",")[0]}.` : ""}
@@ -235,6 +244,8 @@ function WinRing({ rate }: { rate: number }) {
 }
 
 const styles = StyleSheet.create({
+  predictions: { fontSize: 22 },
+  small: { fontSize: 13 },
   sportRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   flex1: { flex: 1 },
   sportCount: { fontSize: 22 },

@@ -1,5 +1,4 @@
 import { SPORT_INFO } from "@shared/sports";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -11,6 +10,7 @@ import { Stamp } from "@/components/stamp";
 import { Ticket } from "@/components/ticket";
 import { ResultPanel } from "@/components/result-panel";
 import { useAuth } from "@/lib/auth-context";
+import { pickPhotos } from "@/lib/photos";
 import { useLoad } from "@/lib/catalog";
 import { remoteImage } from "@/lib/remote-image";
 import { formatDay, photoErrorMessage, privatePhoto, visitsApi } from "@/lib/visits";
@@ -29,16 +29,21 @@ export default function CarimboScreen() {
   async function addPhotos() {
     if (!v) return;
     const free = PHOTO_LIMITS.maxPerVisit - v.photos.length;
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: free, quality: 1 });
-    if (result.canceled) return;
+    let list;
+    try {
+      list = await pickPhotos(free);
+    } catch (e) {
+      setActionError((e as Error).message);
+      return;
+    }
+    if (!list.length) return;
     setActionError(null);
     let failed = 0;
     let reason = "";
-    const list = result.assets.slice(0, free);
-    for (const [i, a] of list.entries()) {
+    for (const [i, photo] of list.entries()) {
       setBusy(`Enviando foto ${i + 1} de ${list.length}…`);
       try {
-        await api.addPhoto(v.id, { uri: a.uri, width: a.width, height: a.height });
+        await api.addPhoto(v.id, photo);
       } catch (error) {
         failed++;
         reason ||= photoErrorMessage(error);
@@ -146,9 +151,14 @@ export default function CarimboScreen() {
               <Text style={type.suave}>
                 {where} · {v.stadium.country}
               </Text>
-              <Pressable onPress={() => router.push({ pathname: "/estadio/[id]", params: { id: v.stadium.id } })} accessibilityRole="link" hitSlop={6}>
-                <Text style={styles.link}>Ver página do {v.sport === "futebol" ? "estádio" : "local"}</Text>
-              </Pressable>
+              {/* Local cadastrado pelo usuário ainda em análise não tem página */}
+              {v.stadium.pending ? (
+                <Text style={type.suave}>Local cadastrado por você · em análise</Text>
+              ) : (
+                <Pressable onPress={() => router.push({ pathname: "/estadio/[id]", params: { id: v.stadium.id } })} accessibilityRole="link" hitSlop={6}>
+                  <Text style={styles.link}>Ver página do {v.sport === "futebol" ? "estádio" : "local"}</Text>
+                </Pressable>
+              )}
             </View>
 
             {isMatch && (v.home || v.away) && <ResultPanel visit={v} onChanged={reload} />}

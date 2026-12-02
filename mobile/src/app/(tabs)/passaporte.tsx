@@ -57,6 +57,7 @@ export default function PassaporteScreen() {
                   <Chip
                     key={s}
                     label={SPORT_INFO[s].label}
+                    icon={SPORT_INFO[s].icon}
                     active={esporte === s}
                     onPress={() => {
                       setEsporte(s);
@@ -109,8 +110,22 @@ export default function PassaporteScreen() {
         ) : (
           <EmptyState
             title={filtered ? "Nenhum carimbo com esses filtros" : "Seu passaporte está em branco"}
-            text={filtered ? "Mude os filtros para ver outros carimbos." : "Registre a primeira visita a um estádio ou uma partida que você viu ao vivo."}
-          />
+            text={filtered ? "Mude os filtros ou veja todos os carimbos." : "Registre a primeira visita a um estádio ou ginásio, ou uma partida que você viu ao vivo."}
+          >
+            {filtered && (
+              <Button
+                variant="secundario"
+                onPress={() => {
+                  setTipo("");
+                  setAno("");
+                  setCompeticao("");
+                  setEsporte("");
+                }}
+              >
+                Ver todos
+              </Button>
+            )}
+          </EmptyState>
         )}
 
         <Button icon={<KitIcon name="camera-ai" size={30} />} style={styles.add} onPress={add}>

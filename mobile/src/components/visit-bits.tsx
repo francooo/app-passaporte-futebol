@@ -71,14 +71,26 @@ export function VisitStamp({ visit: v, onPress, view = "blocos" }: { visit: Visi
 }
 
 /** Botão-pílula de filtro (Todos / Partidas / Visitas / anos…). */
-export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+export function Chip({
+  label,
+  active,
+  onPress,
+  icon,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  /** Ícone do kit antes do texto (ex.: ícone do esporte). */
+  icon?: Parameters<typeof KitIcon>[0]["name"];
+}) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [styles.chip, icon && styles.chipWithIcon, active && styles.chipActive, pressed && { opacity: 0.8 }]}
     >
+      {icon && <KitIcon name={icon} size={20} />}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -132,6 +144,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  chipWithIcon: { flexDirection: "row", gap: 6 },
   chipActive: { backgroundColor: colors.ingresso, borderColor: colors.ingresso },
   chipText: { fontFamily: font.displayMedium, fontSize: 17, color: colors.estadio },
   chipTextActive: { fontFamily: font.displaySemi },

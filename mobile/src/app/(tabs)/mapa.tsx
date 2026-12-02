@@ -1,10 +1,10 @@
 import * as Location from "expo-location";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import type { NearbyStadium } from "@shared/api-types";
+import type { NearbyStadium, StadiumSummary } from "@shared/api-types";
 import { SPORT_COPY, venuePlural, venueWord } from "@shared/sport-copy";
 import { SPORT_INFO, SPORTS, type Sport } from "@shared/sports";
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button } from "@/components/button";
 import { CountryPicker } from "@/components/country-picker";
 import { KitIcon } from "@/components/kit-icon";
@@ -23,10 +23,21 @@ const TOP = 5;
 
 const NEAR_KM = 100;
 
+/** Compara nomes sem acentos e sem diferenciar maiúsculas. */
+const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
 export default function MapaScreen() {
   const { token } = useAuth();
   const [sport, setSport] = useState<Sport>("futebol");
   const [selected, setSelected] = useState(DEFAULT_COUNTRY);
+  // País vindo de outra tela (ex.: país carimbado no mapa da Home)
+  const { pais } = useLocalSearchParams<{ pais?: string }>();
+  useEffect(() => {
+    if (pais && /^[A-Z]{3}$/.test(pais)) setSelected(pais);
+  }, [pais]);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ term: string; items: StadiumSummary[] } | null>(null);
+  const [searching, setSearching] = useState(false);
   // Filtro de esporte: países, ranking e próximos jogos só daquele esporte
   const countries = useLoad(() => catalogApi.countries(sport), [sport]);
   const top = useLoad(() => catalogApi.stadiums(selected, { sport }), [selected, sport]);
@@ -44,6 +55,27 @@ export default function MapaScreen() {
   function chooseSport(s: Sport) {
     setSport(s);
     setNear({ loading: false, error: null, items: null });
+    setFound(null);
+  }
+
+  /** Nome de país seleciona o país; senão, procura locais e cidades do esporte escolhido (igual ao web). */
+  async function search() {
+    const term = query.trim();
+    if (term.length < 2) return;
+    const byName = countries.data?.find((c) => fold(c.name) === fold(term));
+    if (byName) {
+      setSelected(byName.iso3);
+      setFound(null);
+      return;
+    }
+    setSearching(true);
+    try {
+      setFound({ term, items: await visitsApi(token).searchStadiums(term, sport) });
+    } catch {
+      setFound({ term, items: [] });
+    } finally {
+      setSearching(false);
+    }
   }
 
   /** Locais do esporte a até 100 km do aparelho; seleciona o país do mais perto (a posição não é gravada). */
@@ -72,9 +104,48 @@ export default function MapaScreen() {
 
       <View style={styles.chips} accessibilityLabel="Esporte">
         {SPORTS.map((s) => (
-          <Chip key={s} label={SPORT_INFO[s].label} active={sport === s} onPress={() => chooseSport(s)} />
+          <Chip key={s} label={SPORT_INFO[s].label} icon={SPORT_INFO[s].icon} active={sport === s} onPress={() => chooseSport(s)} />
         ))}
       </View>
+
+      <View style={styles.searchBox}>
+        <KitIcon name="search" size={22} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={search}
+          returnKeyType="search"
+          placeholder="País, cidade ou local"
+          placeholderTextColor={colors.suave}
+          accessibilityLabel="Buscar país, cidade ou local"
+          style={styles.searchInput}
+        />
+      </View>
+      {searching && <ActivityIndicator color={colors.estadio} />}
+      {found && (
+        <View style={styles.list}>
+          <View style={styles.headRow}>
+            <Text style={[type.titulo, styles.subtitle]} accessibilityRole="header" numberOfLines={2}>
+              Resultados para “{found.term}”
+            </Text>
+            <Pressable
+              onPress={() => {
+                setFound(null);
+                setQuery("");
+              }}
+              accessibilityRole="button"
+              hitSlop={8}
+            >
+              <Text style={styles.linkText}>Limpar busca</Text>
+            </Pressable>
+          </View>
+          {found.items.length ? (
+            found.items.slice(0, 12).map((s) => <StadiumRow key={s.id} stadium={s} />)
+          ) : (
+            <Text style={type.suave}>Nenhum local ou cidade encontrado. Tente outro nome ou escolha um país no mapa.</Text>
+          )}
+        </View>
+      )}
 
       <View style={styles.mapBox}>
         <Text style={[type.rotulo, styles.mapLabel]}>Mapa-múndi · toque num país</Text>
@@ -84,6 +155,7 @@ export default function MapaScreen() {
         <Text style={styles.small}>Mapa: Natural Earth · Dados: Wikidata</Text>
       </View>
 
+      {countries.error && <Text style={styles.errorText}>{countries.error}</Text>}
       {countries.data && <CountryPicker countries={countries.data} selected={selected} onSelect={setSelected} />}
 
       <Button variant="secundario" loading={near.loading} onPress={locate} icon={<KitIcon name="location-pin" size={20} />}>
@@ -95,8 +167,17 @@ export default function MapaScreen() {
           <Text style={[type.titulo, styles.subtitle]} accessibilityRole="header">
             Perto de você · {SPORT_INFO[sport].label}
           </Text>
+          {near.items.length > 0 && (
+            <Text style={type.suave}>
+              {near.items.length} a até {NEAR_KM} km
+              {(() => {
+                const withGames = near.items.filter((s) => s.upcoming?.length).length;
+                return withGames ? ` · ${withGames} com ${withGames === 1 ? "jogo" : "jogos"} nos próximos 14 dias` : "";
+              })()}
+            </Text>
+          )}
           {near.items.length ? (
-            near.items.slice(0, 8).map((s) => <StadiumRow key={s.id} stadium={s} />)
+            near.items.slice(0, 8).map((s) => <StadiumRow key={s.id} stadium={s} distanceKm={s.distanceKm} />)
           ) : (
             <Text style={type.suave}>
               Nenhum {venueWord(sport)} de {SPORT_INFO[sport].label.toLowerCase()} no catálogo a até {NEAR_KM} km.
@@ -163,6 +244,19 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 24, flexShrink: 1 },
   list: { gap: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    borderRadius: radius.campo,
+    borderWidth: 1,
+    borderColor: colors.linha,
+    backgroundColor: colors.branco,
+  },
+  searchInput: { flex: 1, fontFamily: font.sans, fontSize: 17, color: colors.tinta, paddingVertical: 10 },
+  linkText: { fontFamily: font.displaySemi, fontSize: 15, color: colors.estadio, textDecorationLine: "underline" },
   loading: { paddingVertical: 24 },
   errorBox: { gap: 12 },
   errorText: { fontFamily: font.sans, color: colors.erro },

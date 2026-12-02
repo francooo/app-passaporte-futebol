@@ -89,7 +89,16 @@ export type VisitSummary = {
   sport: Sport;
   /** "AAAA-MM-DD" ou null (registro sem data). */
   date: string | null;
-  stadium: { id: string; name: string; city: string | null; state: string | null; country: string; thumbUrl: string | null };
+  stadium: {
+    id: string;
+    name: string;
+    city: string | null;
+    state: string | null;
+    country: string;
+    thumbUrl: string | null;
+    /** Local cadastrado pelo usuário e ainda não aprovado (sem página pública). */
+    pending?: boolean;
+  };
   home: TeamRef | null;
   away: TeamRef | null;
   /** Resultado oficial; null enquanto o jogo não termina. */

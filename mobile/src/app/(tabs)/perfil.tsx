@@ -7,6 +7,8 @@ import { ProfileSettings } from "@/components/profile-settings";
 import { Screen } from "@/components/screen";
 import { API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useLoad, useReloadOnFocus } from "@/lib/catalog";
+import { moderationApi } from "@/lib/moderation";
 import { remoteImage } from "@/lib/remote-image";
 import { colors, font, radius, type } from "@/theme";
 
@@ -17,8 +19,13 @@ const sections: Array<{ title: string; description: string; icon: KitIconName }>
 ];
 
 export default function PerfilScreen() {
-  const { user, signOut } = useAuth();
+  const { user, token, signOut } = useAuth();
   const [leaving, setLeaving] = useState(false);
+  const moderator = user?.role === "moderator" || user?.role === "admin";
+  // Contador de pendentes no atalho da moderação (só para moderadores)
+  const queue = useLoad(() => (moderator ? moderationApi(token).queue() : Promise.resolve(null)), [token, moderator]);
+  useReloadOnFocus(queue.reload);
+  const pending = queue.data ? queue.data.venues.length + queue.data.teams.length : null;
 
   return (
     <Screen>
@@ -41,14 +48,16 @@ export default function PerfilScreen() {
         </View>
       </View>
 
-      {(user?.role === "moderator" || user?.role === "admin") && (
+      {moderator && (
         <Pressable onPress={() => router.push("/moderacao" as Href)} accessibilityRole="button" style={styles.item}>
           <View style={styles.itemIcon}>
             <KitIcon name="stamp-visita" size={26} />
           </View>
           <View style={styles.flex}>
             <Text style={[type.titulo, styles.itemTitle]}>Moderação</Text>
-            <Text style={type.suave}>Aprovar locais e times cadastrados pelos usuários.</Text>
+            <Text style={type.suave}>
+              {pending == null ? "Aprovar locais e times cadastrados pelos usuários." : pending ? `${pending} ${pending === 1 ? "pendente" : "pendentes"}` : "Tudo em dia"}
+            </Text>
           </View>
           <KitIcon name="arrow-right" size={20} />
         </Pressable>

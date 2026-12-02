@@ -1,8 +1,8 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PendingTeam, PendingVenue } from "@shared/api-types";
-import { SPORT_INFO, SPORTS, type Sport } from "@shared/sports";
+import { SPORT_INFO, SPORTS, VENUE_TYPES, type Sport, type VenueType } from "@shared/sports";
 import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
 import { Screen } from "@/components/screen";
@@ -20,7 +20,9 @@ export default function ModeracaoScreen() {
   const { token, user } = useAuth();
   const allowed = user?.role === "moderator" || user?.role === "admin";
   const { data, error, loading, reload } = useLoad(() => (allowed ? moderationApi(token).queue() : Promise.resolve(null)), [token, allowed]);
-  const [tab, setTab] = useState<"locais" | "times">("locais");
+  const [tab, setTab] = useState<"locais" | "times" | null>(null);
+  // Abre em "Times" quando não há locais pendentes (igual ao web)
+  const current = tab ?? (data && !data.venues.length && data.teams.length ? "times" : "locais");
   const [notice, setNotice] = useState<string | null>(null);
   const done = (msg: string) => {
     setNotice(msg);
@@ -47,30 +49,42 @@ export default function ModeracaoScreen() {
       ) : (
         <>
           <View style={styles.row}>
-            <Chip label={`Locais (${data.venues.length})`} active={tab === "locais"} onPress={() => setTab("locais")} />
-            <Chip label={`Times (${data.teams.length})`} active={tab === "times"} onPress={() => setTab("times")} />
+            <Chip label={`Locais (${data.venues.length})`} active={current === "locais"} onPress={() => setTab("locais")} />
+            <Chip label={`Times (${data.teams.length})`} active={current === "times"} onPress={() => setTab("times")} />
           </View>
           {notice && (
             <Text style={styles.notice} accessibilityLiveRegion="polite">
               {notice}
             </Text>
           )}
-          {tab === "locais" ? (
+          {current === "locais" ? (
             data.venues.length ? (
               data.venues.map((v) => <VenueCard key={v.id} venue={v} onDone={done} />)
             ) : (
-              <Text style={type.suave}>Nenhum local aguardando moderação.</Text>
+              <AllDone text="Nenhum local aguardando moderação." />
             )
           ) : data.teams.length ? (
             data.teams.map((t) => <TeamCard key={t.id} team={t} onDone={done} />)
           ) : (
-            <Text style={type.suave}>Nenhum time aguardando moderação.</Text>
+            <AllDone text="Nenhum time aguardando moderação." />
           )}
         </>
       )}
     </Screen>
   );
 }
+
+function AllDone({ text }: { text: string }) {
+  return (
+    <View style={styles.allDone}>
+      <KitIcon name="stamp-visita" size={44} />
+      <Text style={[type.titulo, styles.name]}>Tudo em dia</Text>
+      <Text style={type.suave}>{text}</Text>
+    </View>
+  );
+}
+
+const VENUE_TYPE_LABEL: Record<VenueType, string> = { ginasio: "Ginásio", arena: "Arena", estadio: "Estádio" };
 
 function useSend(onDone: (msg: string) => void) {
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -159,14 +173,18 @@ function VenueCard({ venue: v, onDone }: { venue: PendingVenue; onDone: (msg: st
   const { token } = useAuth();
   const { busy, error, send } = useSend(onDone);
   const [name, setName] = useState(v.name);
+  const [city, setCity] = useState(v.city);
   const [uf, setUf] = useState(v.state ?? "");
+  const [venueType, setVenueType] = useState<VenueType>(v.venueType);
   const [sports, setSports] = useState<Sport[]>(v.sports);
   const api = moderationApi(token);
 
   function approve() {
     const edits: Record<string, unknown> = {};
     if (name.trim() !== v.name) edits.name = name.trim();
+    if (city.trim() !== v.city) edits.city = city.trim();
     if ((uf.trim() || null) !== v.state) edits.state = uf.trim() || null;
+    if (venueType !== v.venueType) edits.venueType = venueType;
     if (sports.join() !== v.sports.join()) edits.sports = sports;
     send(() => api.venue(v.id, { action: "approve", edits }), `“${name.trim()}” aprovado.`);
   }
@@ -177,19 +195,38 @@ function VenueCard({ venue: v, onDone }: { venue: PendingVenue; onDone: (msg: st
         <KitIcon name={v.venueType === "estadio" ? "stadium" : "arena"} size={36} />
         <View style={styles.flex}>
           <Text style={[type.titulo, styles.name]}>{v.name}</Text>
-          <Text style={type.suave}>{[v.city, v.state].filter(Boolean).join(" - ")}</Text>
+          <Text style={type.suave}>
+            {[v.city, v.state].filter(Boolean).join(" - ")} · {v.country}
+          </Text>
+          {v.lat != null && v.lng != null && (
+            <Pressable
+              onPress={() => Linking.openURL(`https://www.openstreetmap.org/?mlat=${v.lat}&mlon=${v.lng}#map=17/${v.lat}/${v.lng}`)}
+              accessibilityRole="link"
+              hitSlop={6}
+            >
+              <Text style={styles.link}>Ver no mapa</Text>
+            </Pressable>
+          )}
           <Text style={[type.suave, styles.small]}>{meta(v)}</Text>
           {v.lat == null && <Text style={styles.error}>Sem localização: não aparece nas listas até ganhar uma.</Text>}
         </View>
       </View>
       <TextField label="Nome" value={name} onChangeText={setName} maxLength={120} />
+      <TextField label="Cidade" value={city} onChangeText={setCity} maxLength={80} />
       <TextField label="UF" value={uf} onChangeText={setUf} maxLength={40} autoCapitalize="characters" />
+      <Text style={styles.label}>Tipo</Text>
+      <View style={styles.wrap}>
+        {VENUE_TYPES.map((t) => (
+          <Chip key={t} label={VENUE_TYPE_LABEL[t]} active={venueType === t} onPress={() => setVenueType(t)} />
+        ))}
+      </View>
       <Text style={styles.label}>Esportes</Text>
       <View style={styles.wrap}>
         {SPORTS.map((s) => (
           <Chip
             key={s}
             label={SPORT_INFO[s].label}
+            icon={SPORT_INFO[s].icon}
             active={sports.includes(s)}
             onPress={() => setSports((list) => (list.includes(s) ? list.filter((x) => x !== s) : [...list, s]))}
           />
@@ -217,7 +254,14 @@ function TeamCard({ team: t, onDone }: { team: PendingTeam; onDone: (msg: string
   const { token } = useAuth();
   const { busy, error, send } = useSend(onDone);
   const [name, setName] = useState(t.name);
+  const [shortName, setShortName] = useState(t.shortName ?? "");
   const api = moderationApi(token);
+  const teamEdits = () => {
+    const edits: { name?: string; shortName?: string | null } = {};
+    if (name.trim() !== t.name) edits.name = name.trim();
+    if ((shortName.trim() || null) !== t.shortName) edits.shortName = shortName.trim() || null;
+    return edits;
+  };
 
   return (
     <View style={styles.card}>
@@ -225,11 +269,15 @@ function TeamCard({ team: t, onDone }: { team: PendingTeam; onDone: (msg: string
         <TeamCrest team={t.crestUrl ? { crestUrl: t.crestUrl } : null} size={36} />
         <View style={styles.flex}>
           <Text style={[type.titulo, styles.name]}>{t.name}</Text>
-          <Text style={type.suave}>{SPORT_INFO[t.sport].label}</Text>
+          <View style={styles.sportLine}>
+            <KitIcon name={SPORT_INFO[t.sport].icon} size={18} />
+            <Text style={type.suave}>{SPORT_INFO[t.sport].label}</Text>
+          </View>
           <Text style={[type.suave, styles.small]}>{meta(t)}</Text>
         </View>
       </View>
       <TextField label="Nome" value={name} onChangeText={setName} maxLength={80} />
+      <TextField label="Nome curto (opcional)" value={shortName} onChangeText={setShortName} maxLength={40} />
       <MergeBox
         kind="time"
         pendingId={t.id}
@@ -240,7 +288,7 @@ function TeamCard({ team: t, onDone }: { team: PendingTeam; onDone: (msg: string
       {error && <Text style={styles.error}>{error}</Text>}
       <Button
         loading={busy}
-        onPress={() => send(() => api.team(t.id, { action: "approve", edits: name.trim() !== t.name ? { name: name.trim() } : {} }), `“${name.trim()}” aprovado.`)}
+        onPress={() => send(() => api.team(t.id, { action: "approve", edits: teamEdits() }), `“${name.trim()}” aprovado.`)}
       >
         Aprovar
       </Button>
@@ -267,6 +315,8 @@ const styles = StyleSheet.create({
     borderColor: colors.linha,
   },
   head: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  sportLine: { flexDirection: "row", alignItems: "center", gap: 4 },
+  allDone: { alignItems: "center", gap: 6, padding: 24, borderRadius: radius.cartao, borderWidth: 1, borderStyle: "dashed", borderColor: colors.linha },
   name: { fontSize: 22 },
   label: { fontFamily: font.displaySemi, fontSize: 16, color: colors.estadio },
   small: { fontSize: 13 },

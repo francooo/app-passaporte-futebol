@@ -1,4 +1,3 @@
-import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +20,7 @@ import { Chip, Scoreline } from "@/components/visit-bits";
 import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { catalogApi } from "@/lib/catalog";
+import { pickPhotos } from "@/lib/photos";
 import { remoteImage } from "@/lib/remote-image";
 import { formatDay, maskBrDate, parseBrDate, photoErrorMessage, todayIso, toBrDate, visitsApi, type PickedPhoto } from "@/lib/visits";
 import { colors, font, radius, type } from "@/theme";
@@ -505,7 +505,7 @@ function StadiumPicker({ sport, stadium, onChange }: { sport: Sport; stadium: St
       setState({
         loading: false,
         error: list.length ? null : `Nenhum ${word} do catálogo a até 50 km. Busque pelo nome ou cadastre o local.`,
-        label: `${football ? "Estádios" : "Locais"} perto de você${withGames ? ` · ${withGames} com ${withGames === 1 ? "jogo" : "jogos"} em 14 dias` : ""}`,
+        label: `${football ? "Estádios" : "Locais"} perto de você${withGames ? ` · ${withGames} com ${withGames === 1 ? "jogo" : "jogos"} nos próximos 14 dias` : ""}`,
       });
     } catch {
       setState({ loading: false, error: "Não foi possível obter sua localização. Busque pelo nome.", label: null });
@@ -565,10 +565,10 @@ function StadiumPicker({ sport, stadium, onChange }: { sport: Sport; stadium: St
       </View>
       <View style={styles.row}>
         <Button onPress={search} disabled={state.loading} style={[styles.flex, styles.dark]} icon={<KitIcon name="search" size={20} />}>
-          <Text style={styles.darkText}>Buscar</Text>
+          <Text style={styles.darkText}>Buscar {word}</Text>
         </Button>
         <Button variant="secundario" onPress={locate} disabled={state.loading} style={styles.flex} icon={<KitIcon name="location-pin" size={20} />}>
-          GPS
+          Perto de mim
         </Button>
       </View>
       {state.loading && <ActivityIndicator color={colors.estadio} />}
@@ -577,7 +577,7 @@ function StadiumPicker({ sport, stadium, onChange }: { sport: Sport; stadium: St
         <View style={styles.gap}>
           {state.label && <Text style={[type.rotulo, styles.small]}>{state.label}</Text>}
           {results.length === 0 && !state.error && <Text style={type.suave}>Nenhum {word} encontrado. Tente outro nome ou a cidade, ou cadastre o local.</Text>}
-          {results.slice(0, 12).map((s) => (
+          {results.slice(0, 20).map((s) => (
             <View key={s.id} style={styles.resultCard}>
               <Pressable
                 onPress={() => onChange(s)}
@@ -685,6 +685,7 @@ function NewVenueForm({
           <Chip
             key={s}
             label={SPORT_INFO[s].label}
+            icon={SPORT_INFO[s].icon}
             active={sports.includes(s)}
             onPress={() => setSports((list) => (list.includes(s) ? list.filter((x) => x !== s) : [...list, s]))}
           />
@@ -730,7 +731,9 @@ function MatchStep({
   const [q, setQ] = useState("");
   const [competition, setCompetition] = useState("");
   const [onlyStadium, setOnlyStadium] = useState(true);
-  const [useDate, setUseDate] = useState(!!date);
+  // Data da busca (± 3 dias): começa com a data do passo 1 e pode mudar aqui (igual ao web)
+  const [dayText, setDayText] = useState(date ? toBrDate(date) : "");
+  const day = parseBrDate(dayText);
   const [competitions, setCompetitions] = useState<CompetitionOption[]>([]);
   const [results, setResults] = useState<MatchResult[] | null>(null);
   const [state, setState] = useState<{ loading: boolean; error: string | null }>({ loading: true, error: null });
@@ -751,7 +754,7 @@ function MatchStep({
       setState({ loading: true, error: null });
       try {
         const list = await visitsApi(token).searchMatches(
-          { q: q.trim(), competicao: competition, data: useDate && date ? date : "", estadio: onlyStadium ? stadium.id : "", esporte: sport },
+          { q: q.trim(), competicao: competition, data: day ?? "", estadio: onlyStadium ? stadium.id : "", esporte: sport },
           controller.signal,
         );
         setResults(list);
@@ -764,7 +767,7 @@ function MatchStep({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [token, q, competition, onlyStadium, useDate, date, stadium.id, sport, searchable]);
+  }, [token, q, competition, onlyStadium, day, stadium.id, sport, searchable]);
 
   return (
     <>
@@ -796,8 +799,17 @@ function MatchStep({
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
             <Chip label={`Só em ${stadium.name.length > 22 ? `este ${venueWord(sport)}` : stadium.name}`} active={onlyStadium} onPress={() => setOnlyStadium((v) => !v)} />
-            {date && <Chip label={`± 3 dias de ${formatDay(date)}`} active={useDate} onPress={() => setUseDate((v) => !v)} />}
           </ScrollView>
+          <TextField
+            label="Data (± 3 dias, opcional)"
+            icon="calendar"
+            value={dayText}
+            onChangeText={(t) => setDayText(maskBrDate(t))}
+            placeholder="DD/MM/AAAA"
+            keyboardType="number-pad"
+            maxLength={10}
+            error={dayText && !day ? "Use o formato DD/MM/AAAA." : undefined}
+          />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
             <Chip label="Todas as competições" active={!competition} onPress={() => setCompetition("")} />
             {competitions.map((c) => (
@@ -812,7 +824,7 @@ function MatchStep({
               <View style={styles.matchCard}>
                 <Text style={styles.resultName}>Nenhuma partida encontrada com esses filtros.</Text>
                 <Text style={type.suave}>
-                  {onlyStadium ? "Desmarque “Só em…”, tire a data ou " : "Mude os filtros ou "}use “Preencher à mão”.
+                  {onlyStadium ? "Desmarque “Só em…”, mude a data ou " : "Mude os filtros ou "}use “Preencher à mão”.
                 </Text>
               </View>
             )}
@@ -986,16 +998,16 @@ function ManualForm({
 
 function PhotoPicker({ photos, onChange, disabled }: { photos: PickedPhoto[]; onChange: (p: PickedPhoto[]) => void; disabled: boolean }) {
   const free = PHOTO_LIMITS.maxPerVisit - photos.length;
+  const [error, setError] = useState<string | null>(null);
 
   async function pick() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: free,
-      quality: 1,
-    });
-    if (result.canceled) return;
-    onChange([...photos, ...result.assets.slice(0, free).map((a) => ({ uri: a.uri, width: a.width, height: a.height }))]);
+    setError(null);
+    try {
+      const picked = await pickPhotos(free);
+      if (picked.length) onChange([...photos, ...picked]);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
   return (
@@ -1010,8 +1022,9 @@ function PhotoPicker({ photos, onChange, disabled }: { photos: PickedPhoto[]; on
       >
         <KitIcon name="camera-ai" size={40} />
         <Text style={styles.resultName}>Adicionar fotos</Text>
-        <Text style={type.suave}>Até {PHOTO_LIMITS.maxPerVisit} por registro</Text>
+        <Text style={type.suave}>Câmera ou galeria · JPG, PNG ou WebP · até {PHOTO_LIMITS.maxPerVisit} por registro</Text>
       </Pressable>
+      {error && <Text style={styles.error}>{error}</Text>}
       {photos.length > 0 && (
         <View style={styles.thumbs}>
           {photos.map((p, i) => (

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Passaporte Esportivo",
     "slug": "passaporte-esportivo",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "passaporteesportivo",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "br.com.passaporteesportivo.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#123A32"
@@ -47,7 +47,7 @@
         "expo-image-picker",
         {
           "photosPermission": "O Passaporte Esportivo acessa suas fotos para você adicioná-las aos carimbos.",
-          "cameraPermission": false,
+          "cameraPermission": "O Passaporte Esportivo usa a câmera para você tirar fotos dos seus carimbos.",
           "microphonePermission": false
         }
       ]

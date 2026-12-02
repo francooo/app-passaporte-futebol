@@ -123,13 +123,22 @@ function Counter({ value, one, many, divider }: { value: number; one: string; ma
   );
 }
 
-/** Mapa-múndi com os países carimbados em amarelo (mesmos dados do web). */
+/** Mapa-múndi com os países carimbados em amarelo (mesmos dados do web); tocar num carimbado abre o país no Mapa. */
 function PassportMap({ visited }: { visited: Set<string> }) {
   return (
     <Svg viewBox={WORLD_MAP_VIEWBOX} width="100%" height="100%">
       {WORLD_MAP_COUNTRIES.map((c, i) => {
         const on = visited.has(c.iso3);
-        return <Path key={`${c.iso3}-${i}`} d={c.d} fill={on ? colors.ingresso : colors.estadio} stroke={on ? colors.estadio : colors.marfim} strokeWidth={0.5} />;
+        return (
+          <Path
+            key={`${c.iso3}-${i}`}
+            d={c.d}
+            fill={on ? colors.ingresso : colors.estadio}
+            stroke={on ? colors.estadio : colors.marfim}
+            strokeWidth={0.5}
+            onPress={on ? () => router.navigate({ pathname: "/mapa", params: { pais: c.iso3 } }) : undefined}
+          />
+        );
       })}
     </Svg>
   );
@@ -202,7 +211,7 @@ function Nearby() {
       setState({ status: "loading", items: [] });
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const items = await visitsApi(token).nearbyStadiums(pos.coords.latitude, pos.coords.longitude, 100);
-      setState({ status: "done", items: items.slice(0, 3) });
+      setState({ status: "done", items: items.slice(0, 6) });
     } catch {
       setState({ status: "error", items: [], message: "Não foi possível obter sua localização." });
     }
@@ -260,13 +269,19 @@ function Nearby() {
             </Pressable>
           ))
         ) : (
-          <Text style={type.suave}>Nenhum estádio do catálogo a até 100 km.</Text>
+          <Text style={type.suave}>
+            Nenhum estádio do catálogo a até 100 km.{" "}
+            <Text style={styles.link} accessibilityRole="link" onPress={() => router.navigate("/mapa")}>
+              Explore o mapa
+            </Text>
+          </Text>
         ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  link: { fontFamily: font.displaySemi, color: colors.estadio, textDecorationLine: "underline" },
   greetingRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 },
   greeting: { fontSize: 36, flexShrink: 1 },
   motto: { fontSize: 11, lineHeight: 14, textAlign: "right" },

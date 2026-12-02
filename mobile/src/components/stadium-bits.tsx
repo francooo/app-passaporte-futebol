@@ -35,7 +35,7 @@ export function StadiumThumb({ url, size = 48 }: { url: string | null; size?: nu
 }
 
 /** Linha do ranking/lista: posição, foto, nome, local e capacidade. */
-export function StadiumRow({ stadium, position }: { stadium: StadiumSummary; position?: number }) {
+export function StadiumRow({ stadium, position, distanceKm }: { stadium: StadiumSummary; position?: number; distanceKm?: number }) {
   const capacity = stadium.capacity != null ? `${number.format(stadium.capacity)} lugares` : "capacidade não informada";
   const next = stadium.upcoming?.[0];
   return (
@@ -58,6 +58,7 @@ export function StadiumRow({ stadium, position }: { stadium: StadiumSummary; pos
           </Text>
           <Text style={type.suave} numberOfLines={1}>
             {place(stadium)}
+            {distanceKm != null ? ` · ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(distanceKm)} km` : ""}
           </Text>
         </View>
         <Capacity value={stadium.capacity} needsReview={stadium.capacityNeedsReview} />

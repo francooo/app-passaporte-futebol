@@ -7,7 +7,9 @@ import { Capacity, PhotoCreditLine, place } from "@/components/catalog/stadium-b
 import { ButtonLink } from "@/components/ui/button";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { Ticket } from "@/components/ui/ticket";
-import { getStadium } from "@/lib/catalog/queries";
+import { getStadium, nextMatchAt } from "@/lib/catalog/queries";
+import { UpcomingMatches } from "@/components/visits/upcoming-matches";
+import { SPORT_INFO } from "@shared/sports";
 
 export const metadata: Metadata = { title: "Estádio" };
 
@@ -31,6 +33,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 async function EstadioContent({ params }: Pick<PageProps<"/app/estadios/[id]">, "params">) {
   const { id } = await params;
   const s = await getStadium(id);
+  const upcoming = s ? await nextMatchAt(s.id) : [];
   if (!s) notFound();
 
   const mapsUrl = s.lat != null && s.lng != null ? `https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=16/${s.lat}/${s.lng}` : null;
@@ -96,6 +99,17 @@ async function EstadioContent({ params }: Pick<PageProps<"/app/estadios/[id]">, 
                 )}
               </Info>
             )}
+            {s.sports.length > 0 && (
+              <Info label={s.sports.length > 1 ? "Esportes" : "Esporte"}>
+                <span className="flex flex-wrap gap-x-3 gap-y-1">
+                  {s.sports.map((sp) => (
+                    <span key={sp} className="inline-flex items-center gap-1">
+                      <KitIcon name={SPORT_INFO[sp].icon} size={18} /> {SPORT_INFO[sp].label}
+                    </span>
+                  ))}
+                </span>
+              </Info>
+            )}
             {s.openedYear && <Info label="Inauguração">{s.openedYear}</Info>}
             {s.clubs.length > 0 && <Info label={s.clubs.length > 1 ? "Clubes mandantes" : "Clube mandante"}>{s.clubs.join(", ")}</Info>}
             {s.website && (
@@ -106,6 +120,12 @@ async function EstadioContent({ params }: Pick<PageProps<"/app/estadios/[id]">, 
               </Info>
             )}
           </dl>
+
+          {upcoming.length > 0 && (
+            <div className="rounded-2xl border border-linha bg-white px-5 py-3">
+              <UpcomingMatches matches={upcoming} />
+            </div>
+          )}
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <ButtonLink href={`/app/registrar?estadio=${s.id}`} className="flex-1" icon={<KitIcon name="camera-ai" size={26} />}>
