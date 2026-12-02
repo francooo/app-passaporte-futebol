@@ -12,7 +12,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://app-passaporte-futebol.vercel.app",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "471522397558-pa8jpn6mgh41d8q7b6oa3lnl5s386qgd.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "586974458887-8m9a8mr3ah3j9jpm7vboib4jvvso647b.apps.googleusercontent.com"
       }
     },
     "preview": {
@@ -22,7 +22,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://app-passaporte-futebol.vercel.app",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "471522397558-pa8jpn6mgh41d8q7b6oa3lnl5s386qgd.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "586974458887-8m9a8mr3ah3j9jpm7vboib4jvvso647b.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -31,7 +31,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://app-passaporte-futebol.vercel.app",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "471522397558-pa8jpn6mgh41d8q7b6oa3lnl5s386qgd.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "586974458887-8m9a8mr3ah3j9jpm7vboib4jvvso647b.apps.googleusercontent.com"
       }
     }
   }
