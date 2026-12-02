@@ -1,6 +1,6 @@
 import { useId } from "react";
-import { View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
-import Svg, { Circle, ClipPath, Defs, G, Image, Path, Rect, Text, TextPath } from "react-native-svg";
+import { Image, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import Svg, { Circle, ClipPath, Defs, G, Path, Rect, Text, TextPath } from "react-native-svg";
 import { colors, font } from "@/theme";
 
 type Props = {
@@ -40,17 +40,8 @@ export function Stamp({ name, place, photo, tone = "verde", size = 80, style }: 
         </Defs>
         <Circle cx="60" cy="60" r="57" fill={colors.marfim} stroke={color} strokeWidth="3" />
         <Circle cx="60" cy="60" r="35" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="2 3" />
-        {photo ? (
-          <Image
-            href={photo}
-            x="30"
-            y="30"
-            width="60"
-            height="60"
-            preserveAspectRatio="xMidYMid slice"
-            clipPath={`url(#${uid}clip)`}
-          />
-        ) : (
+        {/* Sem foto: desenho do estádio. Com foto, ela vem do <Image> abaixo (por cima do selo). */}
+        {!photo && (
           <G clipPath={`url(#${uid}clip)`}>
             <Rect x="30" y="30" width="60" height="60" fill={colors.partida} />
             <Path d="M42 66 60 56l18 10v12H42z" fill={colors.ingresso} stroke={color} strokeWidth="2" strokeLinejoin="round" />
@@ -74,6 +65,18 @@ export function Stamp({ name, place, photo, tone = "verde", size = 80, style }: 
           ★
         </Text>
       </Svg>
+      {/*
+        Foto no círculo central (raio 30 de 120 = metade do selo). O <Image> do react-native-svg não envia
+        cabeçalhos, e o Wikimedia recusa (403) download sem User-Agent; o <Image> do React Native envia.
+      */}
+      {photo && (
+        <Image
+          source={photo}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={{ position: "absolute", left: size / 4, top: size / 4, width: size / 2, height: size / 2, borderRadius: size / 4 }}
+        />
+      )}
     </View>
   );
 }
