@@ -4,10 +4,11 @@ import { fieldErrors, googleLoginSchema } from "@shared/schemas";
 import { apiError, clientIp, issueApiToken, rateLimited, readJson } from "@/lib/api-auth";
 import { hitRateLimit, toApiUser } from "@/lib/auth-core";
 import { GoogleTokenError, signInWithGoogleProfile, verifyGoogleIdToken } from "@/lib/google-auth";
+import { googleAudiences } from "@/lib/google-token";
 
 /** Login com Google no app: confere o ID token do Google e devolve um token nosso (Bearer). */
 export async function POST(request: Request) {
-  if (!process.env.AUTH_GOOGLE_ID) return apiError(503, "server", "Login com Google indisponível no momento.");
+  if (!googleAudiences().length) return apiError(503, "server", "Login com Google indisponível no momento.");
 
   const parsed = googleLoginSchema.safeParse(await readJson(request));
   if (!parsed.success) return apiError(400, "validation", "Login com Google inválido.", fieldErrors(parsed.error));

@@ -31,6 +31,12 @@ describe("verifyGoogleIdToken", () => {
     expect(profile).toEqual({ sub: "google-sub-1", email: "fulano@gmail.com", name: "Fulano", picture: "https://x/p.png" });
   });
 
+  it("aceita o client ID do app (outro projeto) junto com o do site", async () => {
+    const both = [AUD, "app-mobile.apps.googleusercontent.com"];
+    await expect(verifyGoogleIdToken(await sign(valid, { aud: "app-mobile.apps.googleusercontent.com" }), { audience: both, keys })).resolves.toBeTruthy();
+    await expect(verifyGoogleIdToken(await sign(valid, { aud: "outro-app" }), { audience: both, keys })).rejects.toBeInstanceOf(GoogleTokenError);
+  });
+
   it("aceita o emissor sem https", async () => {
     await expect(verifyGoogleIdToken(await sign(valid, { iss: "accounts.google.com" }), { audience: AUD, keys })).resolves.toBeTruthy();
   });
