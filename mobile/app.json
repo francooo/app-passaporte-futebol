@@ -2,7 +2,7 @@
   "expo": {
     "name": "Passaporte Esportivo",
     "slug": "passaporte-esportivo",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "passaporteesportivo",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "br.com.passaporteesportivo.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#123A32"
@@ -66,6 +66,12 @@
         "projectId": "d7d0f1df-7095-4ee8-a661-7b47ebd135da"
       }
     },
-    "owner": "francooo"
+    "owner": "francooo",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d7d0f1df-7095-4ee8-a661-7b47ebd135da"
+    }
   }
 }
