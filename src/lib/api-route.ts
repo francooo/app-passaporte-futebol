@@ -2,7 +2,9 @@ import "server-only";
 import type { z } from "zod";
 import { fieldErrors } from "@shared/schemas";
 import { apiError, readJson, requireUser, type RequestUser, unauthorized } from "@/lib/api-auth";
-import { VisitError } from "@/lib/visits";
+import { AppError } from "@/lib/errors";
+
+const ERROR_KIND = { 403: "unauthorized", 404: "not_found", 409: "conflict", 413: "too_large", 429: "rate_limited" } as const;
 
 /**
  * Rota autenticada (Bearer do app ou sessão do web) com erros de domínio
@@ -14,8 +16,8 @@ export async function withUser(request: Request, handler: (user: RequestUser) =>
   try {
     return await handler(user);
   } catch (error) {
-    if (error instanceof VisitError) {
-      const kind = error.status === 404 ? "not_found" : error.status === 413 ? "too_large" : "validation";
+    if (error instanceof AppError) {
+      const kind = ERROR_KIND[error.status as keyof typeof ERROR_KIND] ?? "validation";
       return apiError(error.status, kind, error.message, error.field ? { [error.field]: [error.message] } : undefined);
     }
     throw error;

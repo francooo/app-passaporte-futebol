@@ -1,7 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import sharp from "sharp";
 import type { FanStats, MeProfile, TeamRef, VisitDetail, VisitList, VisitPhoto, VisitResultState, VisitSummary } from "@shared/api-types";
 import { PHOTO_LIMITS, type predictionSchema, type resultSchema, type visitSchema } from "@shared/schemas";
 import { predictionError, scoreError, SPORTS, type Sport } from "@shared/sports";
@@ -9,6 +8,8 @@ import type { z } from "zod";
 import { db } from "@/db";
 import { moderationLog, stadiums, teams, users, visitPhotos, visits } from "@/db/schema";
 import { hitRateLimit, toApiUser } from "@/lib/auth-core";
+import { AppError } from "@/lib/errors";
+import { processPhoto } from "@/lib/photo-processing";
 import { commonsThumb } from "@/lib/catalog/rules";
 import { USER_AGENT } from "@/lib/catalog/wikidata";
 import { apiFootballEnabled } from "@/lib/matches/api-football";
@@ -26,13 +27,9 @@ import { computeStats, type StatVisit } from "@/lib/stats";
 
 type VisitData = z.output<typeof visitSchema>;
 
-export class VisitError extends Error {
-  constructor(
-    readonly status: 400 | 403 | 404 | 413,
-    message: string,
-    readonly field?: string,
-  ) {
-    super(message);
+export class VisitError extends AppError {
+  constructor(status: 400 | 403 | 404 | 413, message: string, field?: string) {
+    super(status, message, field);
   }
 }
 
@@ -396,13 +393,6 @@ export async function addPhoto(userId: string, visitId: string, file: File): Pro
     .limit(1);
   if (!owned) throw new VisitError(404, "Registro não encontrado.");
 
-  if (!(PHOTO_LIMITS.types as readonly string[]).includes(file.type)) {
-    throw new VisitError(400, "Envie fotos JPG, PNG ou WebP.");
-  }
-  if (file.size > PHOTO_LIMITS.maxUploadBytes) {
-    throw new VisitError(413, "Foto muito grande. Tente outra imagem.");
-  }
-
   const [stats] = await db
     .select({ total: count(), last: max(visitPhotos.position) })
     .from(visitPhotos)
@@ -411,21 +401,11 @@ export async function addPhoto(userId: string, visitId: string, file: File): Pro
     throw new VisitError(400, `Cada registro aceita até ${PHOTO_LIMITS.maxPerVisit} fotos.`);
   }
 
-  let data: Buffer;
-  let thumb: Buffer;
-  try {
-    const input = Buffer.from(await file.arrayBuffer());
-    // limitInputPixels evita imagens gigantes; rotate() aplica a orientação EXIF e descarta os metadados (GPS)
-    const image = sharp(input, { limitInputPixels: 60_000_000 }).rotate();
-    data = await image.clone().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-    thumb = await image.clone().resize({ width: 400, height: 400, fit: "cover" }).webp({ quality: 70 }).toBuffer();
-  } catch {
-    throw new VisitError(400, "Não foi possível ler esta imagem.");
-  }
+  const { data, thumb, mime, bytes } = await processPhoto(file);
 
   const [row] = await db
     .insert(visitPhotos)
-    .values({ visitId, data, thumb, mime: "image/webp", bytes: data.length, position: (stats.last ?? -1) + 1 })
+    .values({ visitId, data, thumb, mime, bytes, position: (stats.last ?? -1) + 1 })
     .returning({ id: visitPhotos.id });
   return { id: row.id, thumbUrl: photoUrl(row.id, true), url: photoUrl(row.id) };
 }
@@ -507,7 +487,7 @@ export async function getProfile(userId: string): Promise<MeProfile | null> {
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
-  return { ...toApiUser(row.user), homeCity: row.user.homeCity, favoriteTeam: teamRef(row.team) };
+  return { ...toApiUser(row.user), homeCity: row.user.homeCity, favoriteTeam: teamRef(row.team), isPrivate: row.user.isPrivate };
 }
 
 type NominatimPlace = {
@@ -535,8 +515,12 @@ export async function geocodeCity(query: string) {
   return { city: [city, a.state, a.country].filter(Boolean).join(", "), lat: Number(place.lat), lng: Number(place.lon) };
 }
 
-export async function updateProfile(userId: string, input: { homeCity?: string | null; favoriteTeamId?: string | null }) {
+export async function updateProfile(
+  userId: string,
+  input: { homeCity?: string | null; favoriteTeamId?: string | null; isPrivate?: boolean },
+) {
   const changes: Partial<typeof users.$inferInsert> = {};
+  if (input.isPrivate !== undefined) changes.isPrivate = input.isPrivate;
   if (input.homeCity !== undefined) {
     if (input.homeCity) {
       const place = await geocodeCity(input.homeCity);

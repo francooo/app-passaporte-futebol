@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POST_KINDS, POST_LIMITS, REPORT_REASONS } from "./community";
 import { DEFAULT_SPORT, predictionError, scoreError, SPORTS, VENUE_TYPES } from "./sports";
 
 /** Validações de conta — usadas pelas Server Actions do web, pela API mobile e pelo app. */
@@ -182,6 +183,8 @@ export type ModerationTeamInput = z.input<typeof moderationTeamSchema>;
 export const profileSchema = z.object({
   homeCity: optionalText(120),
   favoriteTeamId: z.string().min(1).nullish(),
+  /** Perfil privado: o perfil público da comunidade não mostra o resumo do passaporte. */
+  isPrivate: z.boolean().optional(),
 });
 
 export type ProfileInput = z.input<typeof profileSchema>;
@@ -195,3 +198,49 @@ export const PHOTO_LIMITS = {
   clientMaxSide: 2000,
   types: ["image/jpeg", "image/png", "image/webp"],
 } as const;
+
+// ── Comunidade ───────────────────────────────────────────────────────────────
+
+/** Publicação: título obrigatório; texto, local e esporte opcionais. As fotos vão depois, uma por requisição. */
+export const postSchema = z.object({
+  kind: z.enum(POST_KINDS, { message: "Escolha o tipo da publicação." }),
+  title: z
+    .string()
+    .trim()
+    .min(POST_LIMITS.titleMin, `O título precisa de pelo menos ${POST_LIMITS.titleMin} letras.`)
+    .max(POST_LIMITS.titleMax, `O título vai até ${POST_LIMITS.titleMax} caracteres.`),
+  body: optionalText(POST_LIMITS.bodyMax),
+  sport: z.enum(SPORTS).nullish(),
+  stadiumId: z.string().min(1).nullish(),
+  /** Carimbo compartilhado (só na criação). */
+  visitId: z.string().min(1).nullish(),
+});
+export type PostInput = z.input<typeof postSchema>;
+
+/** Edição: mesmos campos, todos opcionais (ausente = não mexer). */
+export const postEditSchema = postSchema.omit({ visitId: true }).partial();
+export type PostEditInput = z.input<typeof postEditSchema>;
+
+export const commentSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, "Escreva o comentário.")
+    .max(POST_LIMITS.commentMax, `O comentário vai até ${POST_LIMITS.commentMax} caracteres.`),
+});
+export type CommentInput = z.input<typeof commentSchema>;
+
+export const reportSchema = z.object({
+  targetKind: z.enum(["post", "comment"]),
+  targetId: z.string().min(1),
+  reason: z.enum(REPORT_REASONS, { message: "Escolha o motivo." }),
+  note: optionalText(POST_LIMITS.reportNoteMax),
+});
+export type ReportInput = z.input<typeof reportSchema>;
+
+/** Fotos de um carimbo do próprio usuário levadas para a publicação. */
+export const visitPhotosSchema = z.object({ photoIds: z.array(z.string().min(1)).min(1).max(POST_LIMITS.maxPhotos) });
+
+/** Moderação de denúncia: manter (volta a aparecer) ou remover. */
+export const moderationReportSchema = z.object({ action: z.enum(["keep", "remove"]) });
+export type ModerationReportInput = z.input<typeof moderationReportSchema>;

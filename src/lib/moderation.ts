@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { db } from "@/db";
 import { countries, matches, moderationLog, stadiums, teams, users, visits } from "@/db/schema";
 import { hasUsefulData } from "@/lib/catalog/filters";
+import { openReportCount, reportQueue } from "@/lib/community/reports";
 import { VisitError } from "@/lib/visits";
 import { nameTokens, rankDuplicates } from "./moderation-rules";
 
@@ -20,7 +21,7 @@ type VenueAction = z.output<typeof moderationVenueSchema>;
 type TeamAction = z.output<typeof moderationTeamSchema>;
 
 export async function moderationQueue(): Promise<ModerationQueue> {
-  const [venueRows, teamRows] = await Promise.all([
+  const [venueRows, teamRows, reports] = await Promise.all([
     db
       .select({
         id: stadiums.id,
@@ -55,6 +56,7 @@ export async function moderationQueue(): Promise<ModerationQueue> {
       .leftJoin(users, eq(users.id, teams.createdBy))
       .where(eq(teams.status, "pending"))
       .orderBy(asc(teams.createdAt)),
+    reportQueue(),
   ]);
 
   const venues: PendingVenue[] = await Promise.all(
@@ -89,15 +91,16 @@ export async function moderationQueue(): Promise<ModerationQueue> {
     }),
   );
 
-  return { venues, teams: teamList };
+  return { venues, teams: teamList, reports };
 }
 
 export async function pendingCount() {
-  const [[v], [t]] = await Promise.all([
+  const [[v], [t], reports] = await Promise.all([
     db.select({ n: count() }).from(stadiums).where(eq(stadiums.status, "pending")),
     db.select({ n: count() }).from(teams).where(eq(teams.status, "pending")),
+    openReportCount(),
   ]);
-  return v.n + t.n;
+  return v.n + t.n + reports;
 }
 
 async function pendingVenue(id: string) {

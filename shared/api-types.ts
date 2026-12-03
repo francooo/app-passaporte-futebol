@@ -1,4 +1,5 @@
 import type { FieldErrors } from "./schemas";
+import type { ContentStatus, PostKind, ReportReason } from "./community";
 import type { Sport, VenueType } from "./sports";
 
 export type { Sport, VenueType } from "./sports";
@@ -231,6 +232,103 @@ export type PendingTeam = PendingBase & {
   duplicates: Array<{ id: string; name: string; crestUrl: string | null }>;
 };
 
-export type ModerationQueue = { venues: PendingVenue[]; teams: PendingTeam[] };
+export type ModerationQueue = { venues: PendingVenue[]; teams: PendingTeam[]; reports: ReportedItem[] };
 
-export type MeProfile = ApiUser & { homeCity: string | null; favoriteTeam: TeamRef | null };
+export type MeProfile = ApiUser & { homeCity: string | null; favoriteTeam: TeamRef | null; isPrivate: boolean };
+
+// ── Comunidade (src/app/api/community/*) ─────────────────────────────────────
+
+export type { ContentStatus, PostKind, ReportReason } from "./community";
+
+/** Autor exibido em publicações e comentários. */
+export type PostAuthor = { id: string; name: string | null; image: string | null };
+
+export type PostPhoto = { id: string; thumbUrl: string; url: string; width: number | null; height: number | null };
+
+export type PostSummary = {
+  id: string;
+  kind: PostKind;
+  title: string;
+  /** Até ~280 caracteres do texto (o detalhe traz o texto inteiro). */
+  excerpt: string | null;
+  sport: Sport | null;
+  stadium: { id: string; name: string; city: string | null; country: string } | null;
+  author: PostAuthor;
+  /** Até 4 miniaturas; photoCount traz o total. */
+  photos: PostPhoto[];
+  photoCount: number;
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
+  /** hidden/removed só chegam para o autor e para moderadores. */
+  status: ContentStatus;
+  /** Publicação criada a partir de um carimbo. */
+  fromVisit: boolean;
+  /** ISO */
+  createdAt: string;
+  editedAt: string | null;
+  /** Quem está vendo é o autor (pode editar e excluir). */
+  mine: boolean;
+};
+
+export type PostComment = {
+  id: string;
+  body: string;
+  author: PostAuthor;
+  status: ContentStatus;
+  createdAt: string;
+  editedAt: string | null;
+  mine: boolean;
+};
+
+export type CommentPage = { items: PostComment[]; nextCursor: string | null; total: number };
+
+export type PostDetail = PostSummary & {
+  body: string | null;
+  /** Todas as fotos (o resumo traz só as primeiras). */
+  photos: PostPhoto[];
+  /** Primeira página dos comentários (do mais antigo para o mais novo). */
+  comments: CommentPage;
+  /** Carimbo de origem, só para o autor (para levar mais fotos dele). */
+  visitId: string | null;
+};
+
+export type PostPage = { items: PostSummary[]; nextCursor: string | null };
+
+export type PublicProfile = {
+  id: string;
+  name: string | null;
+  image: string | null;
+  bio: string | null;
+  /** ISO: "na comunidade desde". */
+  memberSince: string;
+  postCount: number;
+  /** Perfil privado: sem resumo do passaporte. */
+  isPrivate: boolean;
+  passport: {
+    countries: number;
+    stadiums: number;
+    stamps: number;
+    bySport: Array<{ sport: Sport; stamps: number }>;
+    favoriteTeam: TeamRef | null;
+  } | null;
+  me: boolean;
+};
+
+/** Publicação ou comentário com denúncias em aberto (aba Denúncias da moderação). */
+export type ReportedItem = {
+  kind: "post" | "comment";
+  id: string;
+  /** Publicação a abrir (a própria, ou a do comentário). */
+  postId: string;
+  title: string;
+  excerpt: string | null;
+  thumbUrls: string[];
+  author: PostAuthor | null;
+  status: ContentStatus;
+  reasons: Array<{ reason: ReportReason; count: number }>;
+  notes: string[];
+  reportCount: number;
+  /** ISO da denúncia mais antiga em aberto. */
+  firstReportAt: string;
+};

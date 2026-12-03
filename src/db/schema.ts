@@ -16,6 +16,7 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
+import { CONTENT_STATUSES, POST_KINDS, REPORT_REASONS } from "../../shared/community";
 import { SPORTS, VENUE_TYPES } from "../../shared/sports";
 
 const id = () =>
@@ -336,3 +337,116 @@ export const moderationLog = pgTable("moderation_log", {
   data: jsonb("data"),
   createdAt: createdAt(),
 });
+
+// ── Comunidade ───────────────────────────────────────────────────────────────
+
+export const postKindEnum = pgEnum("post_kind", POST_KINDS);
+export const contentStatusEnum = pgEnum("content_status", CONTENT_STATUSES);
+export const reportReasonEnum = pgEnum("report_reason", REPORT_REASONS);
+
+/** Publicação da comunidade (dica, pergunta, momento, aviso), opcionalmente ligada a um local. */
+export const posts = pgTable(
+  "posts",
+  {
+    id: id(),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: postKindEnum("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    sport: sportEnum("sport"),
+    stadiumId: text("stadium_id").references(() => stadiums.id, { onDelete: "set null" }),
+    /** Carimbo de origem ("Compartilhar na comunidade"). */
+    visitId: text("visit_id").references(() => visits.id, { onDelete: "set null" }),
+    status: contentStatusEnum("status").notNull().default("visible"),
+    likeCount: integer("like_count").notNull().default(0),
+    commentCount: integer("comment_count").notNull().default(0),
+    /** Denúncias não resolvidas. */
+    reportCount: integer("report_count").notNull().default(0),
+    createdAt: createdAt(),
+    editedAt: timestamp("edited_at", { mode: "date" }),
+    lastActivityAt: timestamp("last_activity_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("posts_feed_idx").on(t.status, t.createdAt.desc(), t.id),
+    index("posts_stadium_idx").on(t.stadiumId, t.createdAt),
+    index("posts_author_idx").on(t.authorId, t.createdAt),
+  ],
+);
+
+export const postPhotos = pgTable(
+  "post_photos",
+  {
+    id: id(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    /** WebP ~1600 px e miniatura ~400 px (mesmo processamento das fotos dos carimbos). */
+    data: bytea("data").notNull(),
+    thumb: bytea("thumb").notNull(),
+    mime: text("mime").notNull().default("image/webp"),
+    bytes: integer("bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("post_photos_position_idx").on(t.postId, t.position)],
+);
+
+export const postComments = pgTable(
+  "post_comments",
+  {
+    id: id(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    status: contentStatusEnum("status").notNull().default("visible"),
+    reportCount: integer("report_count").notNull().default(0),
+    createdAt: createdAt(),
+    editedAt: timestamp("edited_at", { mode: "date" }),
+  },
+  (t) => [index("post_comments_post_idx").on(t.postId, t.createdAt)],
+);
+
+export const postLikes = pgTable(
+  "post_likes",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+/** Denúncia de publicação ou comentário (uma por pessoa e conteúdo). */
+export const contentReports = pgTable(
+  "content_reports",
+  {
+    id: id(),
+    targetKind: text("target_kind", { enum: ["post", "comment"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: reportReasonEnum("reason").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+    resolvedAt: timestamp("resolved_at", { mode: "date" }),
+    resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolution: text("resolution", { enum: ["kept", "removed"] }),
+  },
+  (t) => [
+    uniqueIndex("content_reports_unique_idx").on(t.targetKind, t.targetId, t.reporterId),
+    index("content_reports_open_idx").on(t.resolvedAt, t.createdAt),
+  ],
+);
