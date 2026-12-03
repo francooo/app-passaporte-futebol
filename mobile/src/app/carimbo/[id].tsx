@@ -1,5 +1,5 @@
 import { SPORT_INFO } from "@shared/sports";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -198,6 +198,15 @@ export default function CarimboScreen() {
             ) : (
               <Text style={styles.emptyPhotos}>Nenhuma foto neste carimbo ainda.</Text>
             )}
+
+            <Button
+              variant="secundario"
+              icon={<KitIcon name="share" size={22} />}
+              disabled={!!busy}
+              onPress={() => router.push({ pathname: "/comunidade/nova", params: { carimbo: id } } as unknown as Href)}
+            >
+              Compartilhar na comunidade
+            </Button>
 
             <Pressable onPress={removeVisit} disabled={!!busy} accessibilityRole="button" style={styles.delete} hitSlop={6}>
               <KitIcon name="trash" size={18} />

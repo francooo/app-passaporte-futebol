@@ -1,13 +1,16 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
+import { PostCard } from "@/components/community-bits";
 import { KitIcon } from "@/components/kit-icon";
 import { Capacity, PhotoCreditLine, place } from "@/components/stadium-bits";
 import { Ticket } from "@/components/ticket";
 import { UpcomingMatches } from "@/components/upcoming-matches";
-import { catalogApi, useLoad } from "@/lib/catalog";
+import { useAuth } from "@/lib/auth-context";
+import { catalogApi, useLoad, useReloadOnFocus } from "@/lib/catalog";
+import { communityApi } from "@/lib/community";
 import { SPORT_INFO } from "@shared/sports";
 import { remoteImage } from "@/lib/remote-image";
 import { colors, font, radius, type } from "@/theme";
@@ -22,6 +25,50 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Detalhe do estádio: foto com crédito, capacidade, endereço, inauguração, clubes e links. */
+/** As 3 publicações mais recentes da comunidade sobre o local, com atalhos para ver todas e publicar. */
+function StadiumCommunity({ stadiumId, stadiumName }: { stadiumId: string; stadiumName: string }) {
+  const { token } = useAuth();
+  const { data, error, loading, reload } = useLoad(() => communityApi(token).feed({ local: stadiumId }), [stadiumId, token]);
+  useReloadOnFocus(reload);
+  const posts = data?.items.slice(0, 3) ?? [];
+  const more = (data?.items.length ?? 0) > 3 || Boolean(data?.nextCursor);
+
+  return (
+    <View style={styles.community}>
+      <View style={styles.communityHead}>
+        <KitIcon name="community" size={24} />
+        <Text style={[type.titulo, styles.communityTitle]} accessibilityRole="header">
+          Comunidade
+        </Text>
+      </View>
+      {loading && !data ? (
+        <ActivityIndicator color={colors.estadio} style={{ paddingVertical: 16 }} />
+      ) : error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : posts.length === 0 ? (
+        <Text style={type.suave}>Ninguém publicou sobre este local ainda. Que tal dar a primeira dica?</Text>
+      ) : (
+        posts.map((p) => <PostCard key={p.id} post={p} showStadium={false} />)
+      )}
+      {more && (
+        <Button
+          variant="secundario"
+          onPress={() => router.push({ pathname: "/comunidade", params: { local: stadiumId, localNome: stadiumName } } as unknown as Href)}
+        >
+          Ver todas
+        </Button>
+      )}
+      <Button
+        variant="secundario"
+        icon={<KitIcon name="plus" size={22} />}
+        onPress={() => router.push({ pathname: "/comunidade/nova", params: { local: stadiumId } } as unknown as Href)}
+      >
+        Publicar sobre este local
+      </Button>
+    </View>
+  );
+}
+
 export default function EstadioScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: s, error, loading, reload } = useLoad(() => catalogApi.stadium(id), [id]);
@@ -140,6 +187,8 @@ export default function EstadioScreen() {
               </Button>
             )}
 
+            <StadiumCommunity stadiumId={s.id} stadiumName={s.name} />
+
             {s.wikidataUrl && (
               <Text style={styles.small}>
                 Fonte dos dados:{" "}
@@ -190,4 +239,7 @@ const styles = StyleSheet.create({
   infoLabel: { fontSize: 11, color: colors.suave },
   small: { fontFamily: font.sans, fontSize: 12, color: colors.suave },
   link: { textDecorationLine: "underline", color: colors.estadio },
+  community: { gap: 12, marginTop: 8 },
+  communityHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  communityTitle: { fontSize: 26 },
 });

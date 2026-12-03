@@ -13,7 +13,7 @@ export class ApiRequestError extends Error {
 }
 
 type Options = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Objeto (vai como JSON) ou FormData (upload de foto). */
   body?: unknown;
   token?: string | null;

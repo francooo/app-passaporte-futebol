@@ -33,21 +33,7 @@ export function visitsApi(token: string | null) {
     setPrediction: (id: string, input: PredictionInput) =>
       api<VisitDetail>(`/api/visits/${encodeURIComponent(id)}/prediction`, { method: "PATCH", body: input, token }),
     remove: (id: string) => api<null>(`/api/visits/${encodeURIComponent(id)}`, { method: "DELETE", token }),
-    addPhoto: async (visitId: string, photo: PickedPhoto) => {
-      const send = async (maxSide: number, compress: number) => {
-        const form = new FormData();
-        // No React Native o arquivo vai como { uri, name, type }
-        form.append("foto", { uri: await shrinkPhoto(photo.uri, maxSide, compress), name: "foto.jpg", type: "image/jpeg" } as unknown as Blob);
-        return api<VisitPhoto>(`/api/visits/${encodeURIComponent(visitId)}/photos`, { method: "POST", body: form, token });
-      };
-      try {
-        return await send(PHOTO_LIMITS.clientMaxSide, 0.82);
-      } catch (error) {
-        // Recusada por tamanho (limite do servidor/Vercel): tenta de novo bem menor
-        if (error instanceof ApiRequestError && error.status === 413) return send(1280, 0.7);
-        throw error;
-      }
-    },
+    addPhoto: (visitId: string, photo: PickedPhoto) => sendPhoto<VisitPhoto>(`/api/visits/${encodeURIComponent(visitId)}/photos`, photo, token),
     removePhoto: (id: string) => api<null>(`/api/photos/${encodeURIComponent(id)}`, { method: "DELETE", token }),
     stats: (teamId?: string | null) => get<FanStats>(`/api/stats${teamId ? `?time=${encodeURIComponent(teamId)}` : ""}`),
     profile: () => get<MeProfile>("/api/me"),
@@ -72,6 +58,23 @@ export function privatePhoto(path: string, token: string | null) {
 }
 
 export type PickedPhoto = { uri: string; width: number; height: number };
+
+/** Envia uma foto (campo "foto") já reduzida; se o servidor recusar por tamanho, tenta de novo bem menor. */
+export async function sendPhoto<T>(path: string, photo: PickedPhoto, token: string | null): Promise<T> {
+  const send = async (maxSide: number, compress: number) => {
+    const form = new FormData();
+    // No React Native o arquivo vai como { uri, name, type }
+    form.append("foto", { uri: await shrinkPhoto(photo.uri, maxSide, compress), name: "foto.jpg", type: "image/jpeg" } as unknown as Blob);
+    return api<T>(path, { method: "POST", body: form, token });
+  };
+  try {
+    return await send(PHOTO_LIMITS.clientMaxSide, 0.82);
+  } catch (error) {
+    // Recusada por tamanho (limite do servidor/Vercel): tenta de novo bem menor
+    if (error instanceof ApiRequestError && error.status === 413) return send(1280, 0.7);
+    throw error;
+  }
+}
 
 /**
  * Reduz a foto (lado maior ≤ maxSide) e regrava em JPEG antes do envio, como o web faz no navegador.

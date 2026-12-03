@@ -1,7 +1,8 @@
-import { router } from "expo-router";
+import { REPORT_REASON_LABEL } from "@shared/community";
+import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import type { PendingTeam, PendingVenue } from "@shared/api-types";
+import { ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { PendingTeam, PendingVenue, ReportedItem } from "@shared/api-types";
 import { SPORT_INFO, SPORTS, VENUE_TYPES, type Sport, type VenueType } from "@shared/sports";
 import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
@@ -11,18 +12,20 @@ import { Chip, TeamCrest } from "@/components/visit-bits";
 import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useLoad } from "@/lib/catalog";
+import { communityApi, communityPhoto } from "@/lib/community";
 import { moderationApi, type MergeTarget } from "@/lib/moderation";
 import { formatDay } from "@/lib/visits";
 import { colors, font, radius, type } from "@/theme";
 
-/** Moderação de locais e times cadastrados por usuários (só moderadores; igual a /app/moderacao no web). */
+/** Moderação de locais e times cadastrados e denúncias da comunidade (só moderadores; igual a /app/moderacao no web). */
 export default function ModeracaoScreen() {
   const { token, user } = useAuth();
   const allowed = user?.role === "moderator" || user?.role === "admin";
   const { data, error, loading, reload } = useLoad(() => (allowed ? moderationApi(token).queue() : Promise.resolve(null)), [token, allowed]);
-  const [tab, setTab] = useState<"locais" | "times" | null>(null);
-  // Abre em "Times" quando não há locais pendentes (igual ao web)
-  const current = tab ?? (data && !data.venues.length && data.teams.length ? "times" : "locais");
+  const [tab, setTab] = useState<"locais" | "times" | "denuncias" | null>(null);
+  // Abre na primeira aba com pendências: locais, times, denúncias (igual ao web)
+  const current =
+    tab ?? (data && !data.venues.length ? (data.teams.length ? "times" : data.reports.length ? "denuncias" : "locais") : "locais");
   const [notice, setNotice] = useState<string | null>(null);
   const done = (msg: string) => {
     setNotice(msg);
@@ -38,7 +41,7 @@ export default function ModeracaoScreen() {
       <Text style={[type.titulo, styles.title]} accessibilityRole="header">
         Moderação
       </Text>
-      <Text style={type.suave}>Locais e times cadastrados pelos usuários.</Text>
+      <Text style={type.suave}>Locais e times cadastrados pelos usuários e denúncias da comunidade.</Text>
 
       {!allowed ? (
         <Text style={styles.error}>Apenas moderadores.</Text>
@@ -48,9 +51,10 @@ export default function ModeracaoScreen() {
         <Text style={styles.error}>{error ?? "Não foi possível carregar."}</Text>
       ) : (
         <>
-          <View style={styles.row}>
+          <View style={styles.wrap}>
             <Chip label={`Locais (${data.venues.length})`} active={current === "locais"} onPress={() => setTab("locais")} />
             <Chip label={`Times (${data.teams.length})`} active={current === "times"} onPress={() => setTab("times")} />
+            <Chip label={`Denúncias (${data.reports.length})`} active={current === "denuncias"} onPress={() => setTab("denuncias")} />
           </View>
           {notice && (
             <Text style={styles.notice} accessibilityLiveRegion="polite">
@@ -63,10 +67,16 @@ export default function ModeracaoScreen() {
             ) : (
               <AllDone text="Nenhum local aguardando moderação." />
             )
-          ) : data.teams.length ? (
-            data.teams.map((t) => <TeamCard key={t.id} team={t} onDone={done} />)
+          ) : current === "times" ? (
+            data.teams.length ? (
+              data.teams.map((t) => <TeamCard key={t.id} team={t} onDone={done} />)
+            ) : (
+              <AllDone text="Nenhum time aguardando moderação." />
+            )
+          ) : data.reports.length ? (
+            data.reports.map((r) => <ReportCard key={`${r.kind}-${r.id}`} item={r} onDone={done} />)
           ) : (
-            <AllDone text="Nenhum time aguardando moderação." />
+            <AllDone text="Nenhuma denúncia em aberto." />
           )}
         </>
       )}
@@ -80,6 +90,79 @@ function AllDone({ text }: { text: string }) {
       <KitIcon name="stamp-visita" size={44} />
       <Text style={[type.titulo, styles.name]}>Tudo em dia</Text>
       <Text style={type.suave}>{text}</Text>
+    </View>
+  );
+}
+
+/** Conteúdo denunciado: manter (volta a aparecer) ou remover (com confirmação). */
+function ReportCard({ item, onDone }: { item: ReportedItem; onDone: (msg: string) => void }) {
+  const { token } = useAuth();
+  const { busy, error, send } = useSend(onDone);
+  const what = item.kind === "post" ? "Publicação" : "Comentário";
+  const decide = (action: "keep" | "remove") =>
+    send(
+      async () => {
+        await communityApi(token).resolveReport(item, { action });
+        return { warning: null };
+      },
+      action === "keep" ? `${what} mantida: voltou a aparecer para todos.` : `${what} removida da comunidade.`,
+    );
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.wrap}>
+        <Text style={styles.pill}>{what}</Text>
+        <Text style={[styles.pill, styles.pillAlert]}>
+          {item.reportCount} {item.reportCount === 1 ? "denúncia" : "denúncias"}
+        </Text>
+      </View>
+      {item.status === "hidden" && <Text style={[type.suave, styles.error, styles.small]}>Fora do ar até você decidir.</Text>}
+      <Text style={[type.titulo, styles.name]}>{item.title}</Text>
+      {item.excerpt && <Text style={type.corpo}>{item.excerpt}</Text>}
+      {item.thumbUrls.length > 0 && (
+        <View style={styles.row}>
+          {item.thumbUrls.map((url) => (
+            <Image key={url} source={communityPhoto(url, token, true)} style={styles.reportThumb} accessibilityIgnoresInvertColors />
+          ))}
+        </View>
+      )}
+      <Text style={[type.suave, styles.small]}>
+        Por {item.author?.name ?? "conta apagada"} · primeira denúncia em {formatDay(item.firstReportAt.slice(0, 10))}
+      </Text>
+      <View style={styles.wrap}>
+        {item.reasons.map((r) => (
+          <Text key={r.reason} style={styles.reason}>
+            {REPORT_REASON_LABEL[r.reason]} · {r.count}
+          </Text>
+        ))}
+      </View>
+      {item.notes.map((n, i) => (
+        <Text key={i} style={[type.corpo, styles.note]}>
+          “{n}”
+        </Text>
+      ))}
+      <Text style={styles.link} accessibilityRole="link" onPress={() => router.push(`/comunidade/${item.postId}` as Href)}>
+        Abrir a publicação
+      </Text>
+      {error && <Text style={styles.error}>{error}</Text>}
+      <View style={styles.row}>
+        <Button onPress={() => decide("keep")} disabled={busy} style={styles.flex}>
+          Manter
+        </Button>
+        <Button
+          variant="secundario"
+          disabled={busy}
+          style={styles.flex}
+          onPress={() =>
+            Alert.alert("Remover?", "Some para todos; o autor ainda vê, com o aviso “removida pela moderação”.", [
+              { text: "Voltar", style: "cancel" },
+              { text: "Remover", style: "destructive", onPress: () => decide("remove") },
+            ])
+          }
+        >
+          Remover
+        </Button>
+      </View>
     </View>
   );
 }
@@ -323,6 +406,11 @@ const styles = StyleSheet.create({
   error: { color: colors.erro },
   notice: { backgroundColor: colors.partida, borderRadius: radius.campo, padding: 10, color: colors.tinta },
   link: { fontFamily: font.displaySemi, fontSize: 15, color: colors.estadio, textDecorationLine: "underline" },
+  pill: { fontFamily: font.displaySemi, fontSize: 12, letterSpacing: 1, textTransform: "uppercase", color: colors.estadio, backgroundColor: colors.partida, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden" },
+  pillAlert: { color: colors.erro, backgroundColor: colors.branco },
+  reportThumb: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.partida },
+  reason: { fontFamily: font.sans, fontSize: 13, color: colors.estadio, borderWidth: 1, borderColor: "rgba(18,58,50,0.2)", backgroundColor: colors.branco, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden" },
+  note: { fontSize: 14, borderLeftWidth: 4, borderLeftColor: colors.linha, paddingLeft: 10 },
   mergeBox: { gap: 8, padding: 10, borderRadius: radius.campo, backgroundColor: "rgba(246,231,176,0.5)", borderWidth: 1, borderColor: colors.linha },
   mergeRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 },
   input: {
