@@ -4,10 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Capacity, PhotoCreditLine, place } from "@/components/catalog/stadium-bits";
+import { PostCard } from "@/components/community/post-card";
 import { ButtonLink } from "@/components/ui/button";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { Ticket } from "@/components/ui/ticket";
 import { getStadium, nextMatchAt } from "@/lib/catalog/queries";
+import { latestForStadium } from "@/lib/community/posts";
+import { getCurrentUser } from "@/lib/dal";
 import { UpcomingMatches } from "@/components/visits/upcoming-matches";
 import { SPORT_INFO } from "@shared/sports";
 
@@ -149,6 +152,51 @@ async function EstadioContent({ params }: Pick<PageProps<"/app/estadios/[id]">, 
           )}
         </div>
       </div>
+
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-white/60" />}>
+        <StadiumCommunity stadiumId={s.id} name={s.name} />
+      </Suspense>
     </article>
+  );
+}
+
+/** O que a comunidade publicou sobre o local (3 mais recentes) e atalhos para ver tudo ou publicar. */
+async function StadiumCommunity({ stadiumId, name }: { stadiumId: string; name: string }) {
+  const user = await getCurrentUser();
+  const page = await latestForStadium(user, stadiumId, 3);
+  return (
+    <section aria-labelledby="comunidade-local" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="comunidade-local" className="titulo-display text-3xl text-estadio lg:text-4xl">
+            Comunidade
+          </h2>
+          <p className="text-suave">Dicas, perguntas e momentos sobre {name}.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {page.items.length > 0 && (
+            <ButtonLink href={`/app/comunidade?local=${stadiumId}`} variant="secundario" className="min-h-11 text-lg">
+              Ver todas
+            </ButtonLink>
+          )}
+          <ButtonLink href={`/app/comunidade/nova?local=${stadiumId}`} className="min-h-11 text-lg" icon={<KitIcon name="plus" size={22} />}>
+            Publicar sobre este local
+          </ButtonLink>
+        </div>
+      </div>
+      {page.items.length ? (
+        <ul className="grid gap-4 lg:grid-cols-3">
+          {page.items.map((post) => (
+            <li key={post.id}>
+              <PostCard post={post} showStadium={false} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-estadio/30 bg-white/60 p-5 text-suave">
+          Ninguém publicou sobre este local ainda. Conte como chegar, onde sentar ou mostre seu momento.
+        </p>
+      )}
+    </section>
   );
 }

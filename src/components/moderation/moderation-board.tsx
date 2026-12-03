@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModerationQueue, PendingTeam, PendingVenue } from "@shared/api-types";
+import { ReportCard } from "./report-card";
 import { SPORT_INFO, SPORTS, type Sport, type VenueType } from "@shared/sports";
 import { Button } from "@/components/ui/button";
 import { KitIcon } from "@/components/ui/kit-icon";
@@ -17,17 +18,20 @@ const input =
   "min-h-11 w-full rounded-xl border border-linha bg-white px-3 text-tinta outline-none placeholder:text-suave focus:border-estadio focus:ring-2 focus:ring-estadio/30";
 const chip = "flex min-h-10 cursor-pointer items-center gap-2 rounded-full border-2 px-3 text-sm font-semibold text-estadio has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-estadio";
 
-/** Fila da moderação: abas Locais | Times, um cartão por cadastro pendente. */
+/** Fila da moderação: abas Locais | Times | Denúncias, um cartão por item. */
 export function ModerationBoard({ queue }: { queue: ModerationQueue }) {
-  const [tab, setTab] = useState<"locais" | "times">(queue.venues.length || !queue.teams.length ? "locais" : "times");
+  const [tab, setTab] = useState<"locais" | "times" | "denuncias">(
+    queue.venues.length ? "locais" : queue.teams.length ? "times" : queue.reports.length ? "denuncias" : "locais",
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const tabs = [
     { value: "locais" as const, label: "Locais", count: queue.venues.length },
     { value: "times" as const, label: "Times", count: queue.teams.length },
+    { value: "denuncias" as const, label: "Denúncias", count: queue.reports.length },
   ];
   return (
     <div className="flex flex-col gap-5">
-      <div role="tablist" aria-label="Tipo de cadastro" className="flex gap-2">
+      <div role="tablist" aria-label="O que moderar" className="flex flex-wrap gap-2">
         {tabs.map((t) => (
           <button
             key={t.value}
@@ -46,7 +50,19 @@ export function ModerationBoard({ queue }: { queue: ModerationQueue }) {
         ))}
       </div>
       <div aria-live="polite">{notice && <p className="rounded-xl bg-partida px-4 py-2 text-tinta">{notice}</p>}</div>
-      {tab === "locais" ? (
+      {tab === "denuncias" ? (
+        queue.reports.length ? (
+          <ul className="grid gap-4 lg:grid-cols-2">
+            {queue.reports.map((r) => (
+              <li key={`${r.kind}-${r.id}`}>
+                <ReportCard item={r} onDone={setNotice} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty text="Nenhuma denúncia em aberto na comunidade." />
+        )
+      ) : tab === "locais" ? (
         queue.venues.length ? (
           <ul className="grid gap-4 lg:grid-cols-2">
             {queue.venues.map((v) => (

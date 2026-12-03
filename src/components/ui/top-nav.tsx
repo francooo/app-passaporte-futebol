@@ -18,7 +18,7 @@ export function TopNav({ account }: { account: ReactNode }) {
 export function TopNavView({ account, pathname }: { account: ReactNode; pathname: string | null }) {
   return (
     <header className="sticky top-0 z-40 hidden border-b-2 border-[#E5DFAF] bg-[#FFFEF8]/95 shadow-[0_3px_9px_#123A3210] backdrop-blur lg:block">
-      <div className="mx-auto flex h-20 max-w-7xl items-center gap-8 px-8">
+      <div className="mx-auto flex h-20 max-w-7xl items-center gap-4 px-6 xl:gap-8 xl:px-8">
         <Link href="/app" aria-label="Passaporte Esportivo — início" className="shrink-0">
           <Logo size="md" />
         </Link>
@@ -33,7 +33,7 @@ export function TopNavView({ account, pathname }: { account: ReactNode; pathname
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex h-full items-center gap-2 px-3 font-display text-lg font-semibold tracking-wide transition-colors",
+                      "relative flex h-full items-center gap-2 px-2 font-display text-base font-semibold tracking-wide transition-colors xl:px-3 xl:text-lg",
                       active ? "text-estadio" : "text-suave hover:text-estadio",
                     )}
                   >

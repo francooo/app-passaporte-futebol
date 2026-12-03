@@ -50,23 +50,5 @@ export function excerpt(body: string | null, max = 280): string | null {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-type ShareVisit = {
-  kind: "visit" | "match";
-  stadiumName: string;
-  home: string | null;
-  away: string | null;
-  homeScore: number | null;
-  awayScore: number | null;
-};
-
-/** Título sugerido ao compartilhar um carimbo: "Grêmio 2 × 1 Internacional · Arena do Grêmio" ou "Visita ao Beira-Rio". */
-export function shareTitle(v: ShareVisit, maxLength = 120): string {
-  let title: string;
-  if (v.kind === "match" && v.home && v.away) {
-    const score = v.homeScore != null && v.awayScore != null ? ` ${v.homeScore} × ${v.awayScore} ` : " × ";
-    title = `${v.home}${score}${v.away} · ${v.stadiumName}`;
-  } else {
-    title = `Visita ao ${v.stadiumName}`;
-  }
-  return title.length > maxLength ? `${title.slice(0, maxLength - 1).trimEnd()}…` : title;
-}
+// Título sugerido ao compartilhar um carimbo (em shared/community.ts, usado também pelo app)
+export { shareTitle } from "../../../shared/community";

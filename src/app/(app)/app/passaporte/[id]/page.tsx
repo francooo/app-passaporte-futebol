@@ -3,6 +3,7 @@ import { SPORT_INFO } from "@shared/sports";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ButtonLink } from "@/components/ui/button";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { Stamp } from "@/components/ui/stamp";
 import { Ticket } from "@/components/ui/ticket";
@@ -86,6 +87,14 @@ async function Carimbo({ params, searchParams }: PageProps<"/app/passaporte/[id]
           )}
 
           <VisitPhotos visitId={v.id} photos={v.photos} />
+          <ButtonLink
+            href={`/app/comunidade/nova?carimbo=${v.id}`}
+            variant="secundario"
+            className="self-start"
+            icon={<KitIcon name="share" size={22} />}
+          >
+            Compartilhar na comunidade
+          </ButtonLink>
           <DeleteVisit visitId={v.id} />
         </div>
       </div>

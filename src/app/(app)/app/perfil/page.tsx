@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { KitIcon, type KitIconName } from "@/components/ui/kit-icon";
+import { PrivacyToggle } from "@/components/community/privacy-toggle";
 import { ProfileSettings } from "@/components/visits/profile-settings";
 import { getCurrentUser, isModerator } from "@/lib/dal";
 import { pendingCount } from "@/lib/moderation";
@@ -14,7 +15,6 @@ export const metadata: Metadata = { title: "Perfil" };
 const sections: Array<{ title: string; description: string; icon: KitIconName }> = [
   { title: "Dados pessoais", description: "Nome, foto, bio, nacionalidade e estado.", icon: "profile" },
   { title: "Idioma", description: "Português, Español ou English.", icon: "map" },
-  { title: "Privacidade", description: "Defina quem pode ver suas visitas.", icon: "lock" },
 ];
 
 /** Só para moderadores: atalho para a fila de locais e times cadastrados por usuários. */
@@ -65,6 +65,9 @@ export default function PerfilPage() {
           <h2 id="config" className="titulo-display text-2xl text-estadio lg:text-3xl">
             Outras configurações
           </h2>
+          <Suspense fallback={<div className="h-32 animate-pulse rounded-2xl bg-white/60" />}>
+            <Privacy />
+          </Suspense>
           <ul className="grid gap-4 md:grid-cols-2">
             {sections.map((s) => (
               <li key={s.title} className="flex items-start gap-4 rounded-2xl border border-linha bg-white p-5">
@@ -110,6 +113,12 @@ async function ProfileCard() {
       </div>
     </div>
   );
+}
+
+async function Privacy() {
+  const user = await getCurrentUser();
+  const profile = await getProfile(user.id);
+  return <PrivacyToggle userId={user.id} initial={profile?.isPrivate ?? false} />;
 }
 
 async function Settings() {
