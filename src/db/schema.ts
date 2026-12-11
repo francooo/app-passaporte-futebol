@@ -233,6 +233,57 @@ export const competitions = pgTable("competitions", {
   syncError: text("sync_error"),
 });
 
+// ── 1ª divisão por país (mapa do país) ──────────────────────────────────────
+
+/** Liga principal de futebol masculino de cada país (fonte: football-data, Wikidata "nível 1" ou moderação). */
+export const countryLeagues = pgTable("country_leagues", {
+  country: text("country")
+    .primaryKey()
+    .references(() => countries.iso3, { onDelete: "cascade" }),
+  leagueQid: text("league_qid"),
+  name: text("name"),
+  /** "football-data" | "wikidata-nivel1" | "moderacao" */
+  source: text("source"),
+  /** Código da competição na football-data (BSA, PL…), quando a liga vem de lá. */
+  competitionCode: text("competition_code"),
+  /** "auto" (sincronizada) | "confirmada" (revisada pela moderação) | "sem-liga" */
+  status: text("status").notNull().default("sem-liga"),
+  clubCount: integer("club_count").notNull().default(0),
+  /** Última lista publicada (clubes com lastSeenAt igual a esta data são os atuais). */
+  publishedAt: timestamp("published_at", { mode: "date" }),
+  lastSyncedAt: timestamp("last_synced_at", { mode: "date" }),
+  /** Motivo de não publicar (ex.: quantidade de clubes fora do esperado) ou erro da fonte. */
+  syncError: text("sync_error"),
+});
+
+/** Clubes da 1ª divisão. "Atual" = visto na última publicação da liga ou incluído pela moderação. */
+export const leagueClubs = pgTable(
+  "league_clubs",
+  {
+    id: id(),
+    country: text("country")
+      .notNull()
+      .references(() => countries.iso3, { onDelete: "cascade" }),
+    /** Item do clube no Wikidata, ou "fd:<id>" para times da football-data. */
+    clubKey: text("club_key").notNull(),
+    teamId: text("team_id").references(() => teams.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    shortName: text("short_name"),
+    crestUrl: text("crest_url"),
+    crestAuthor: text("crest_author"),
+    crestLicense: text("crest_license"),
+    crestPageUrl: text("crest_page_url"),
+    stadiumId: text("stadium_id").references(() => stadiums.id, { onDelete: "set null" }),
+    firstSeenAt: timestamp("first_seen_at", { mode: "date" }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { mode: "date" }),
+    /** Correção da moderação: "incluir" | "excluir". A sincronização nunca muda este campo. */
+    override: text("override"),
+    /** Estádio escolhido pela moderação: a sincronização não troca. */
+    stadiumLocked: boolean("stadium_locked").notNull().default(false),
+  },
+  (t) => [uniqueIndex("league_clubs_key_idx").on(t.country, t.clubKey), index("league_clubs_stadium_idx").on(t.stadiumId)],
+);
+
 /** Partidas importadas (só leitura): base da tela "Encontre a partida". */
 export const matches = pgTable(
   "matches",

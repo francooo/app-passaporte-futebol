@@ -1,3 +1,4 @@
+import { isWomensLeague, type RawClub, type Statement as LeagueStatement } from "./league-rules";
 import type { CapacityStatement, PlaceNode, VenueClassInfo } from "./rules";
 
 const SPARQL = "https://query.wikidata.org/sparql";
@@ -157,6 +158,12 @@ async function classes(): Promise<Classes> {
 export type WikidataCountry = { iso3: string; iso2: string | null; name: string; wikidataId: string };
 
 /** Países atuais com código ISO 3166-1 alfa-3 (o mesmo dos ids do mapa). */
+/**
+ * Quando dois itens têm o mesmo ISO3 (ex.: "Reino dos Países Baixos" Q29999 e "Países Baixos" Q55),
+ * fica o país em si: é ele que os estádios e as ligas usam em P17.
+ */
+const PREFERRED_COUNTRY: Record<string, string> = { NLD: "Q55", DNK: "Q35", NZL: "Q664" };
+
 export async function fetchCountries(): Promise<WikidataCountry[]> {
   const rows = await sparql(`
     SELECT ?c ?iso3 (SAMPLE(?i2) AS ?iso2) ?cLabel WHERE {
@@ -168,7 +175,8 @@ export async function fetchCountries(): Promise<WikidataCountry[]> {
   const byIso = new Map<string, WikidataCountry>();
   for (const r of rows) {
     const iso3 = r.iso3?.value;
-    if (!iso3 || !/^[A-Z]{3}$/.test(iso3) || byIso.has(iso3)) continue;
+    if (!iso3 || !/^[A-Z]{3}$/.test(iso3)) continue;
+    if (byIso.has(iso3) && PREFERRED_COUNTRY[iso3] !== qid(r.c?.value)) continue;
     byIso.set(iso3, { iso3, iso2: r.iso2?.value ?? null, name: r.cLabel?.value ?? iso3, wikidataId: qid(r.c?.value) });
   }
   return [...byIso.values()];
@@ -316,4 +324,108 @@ export async function fetchCountryStadiums(countryQid: string): Promise<{ stadiu
   }
 
   return { stadiums, places };
+}
+
+// ── 1ª divisão: ligas e clubes ────────────────────────────────────────────────
+
+const FOOTBALL_LEAGUE = "Q15991303"; // liga de futebol
+const FOOTBALL_CLUB = "Q476028"; // clube de futebol
+const SPORTS_CLUB = "Q847017"; // clube poliesportivo (Boca, San Lorenzo, Belgrano… só têm esta classe)
+let clubTypesCache: Set<string> | null = null;
+
+/** Classes de "clube de futebol" (com subclasses), calculadas uma vez por execução. */
+export async function footballClubTypes(): Promise<Set<string>> {
+  clubTypesCache ??= new Set([...(await subclassesOf(FOOTBALL_CLUB)), SPORTS_CLUB]);
+  return clubTypesCache;
+}
+
+/** Declarações P118/P115 que não foram depreciadas, com início (P580) e se já terminaram (P582). */
+function statements(e: Entity, prop: string): LeagueStatement[] {
+  return claims(e, prop)
+    .map((c) => {
+      const value = (c.mainsnak.datavalue?.value as { id?: string } | undefined)?.id;
+      if (!value) return null;
+      const start = (c.qualifiers?.P580?.[0]?.datavalue?.value as { time?: string } | undefined)?.time;
+      return {
+        value,
+        rank: c.rank === "preferred" ? ("preferred" as const) : ("normal" as const),
+        start: wikidataDate(start),
+        ended: (c.qualifiers?.P582 ?? []).length > 0,
+      };
+    })
+    .filter((s): s is LeagueStatement => !!s);
+}
+
+export type WikidataLeague = { qid: string; name: string };
+
+/** Ligas masculinas de futebol marcadas como nível 1 (P3983 = 1) no país. */
+export async function fetchTopLeagues(countryQid: string): Promise<WikidataLeague[]> {
+  const rows = await sparql(`
+    SELECT DISTINCT ?l WHERE {
+      ?l wdt:P17 wd:${countryQid} ; wdt:P3983 ?lvl .
+      FILTER(?lvl = 1)
+      ?l wdt:P31/wdt:P279* wd:${FOOTBALL_LEAGUE} .
+      FILTER NOT EXISTS { ?l wdt:P576 [] . }
+    }`);
+  return leaguesFrom(rows.map((r) => qid(r.l?.value)));
+}
+
+/** Rótulo das ligas e descarte das femininas e de futsal/areia (pelo nome ou pela classe P2094). */
+async function leaguesFrom(ids: string[]): Promise<WikidataLeague[]> {
+  const entities = await fetchEntities(ids, "labels|claims");
+  const classIds = [...entities.values()].flatMap((e) => itemIds(e, "P2094"));
+  const classes = await fetchEntities(classIds, "labels");
+  const result: WikidataLeague[] = [];
+  for (const e of entities.values()) {
+    const name = label(e);
+    if (!name || /futsal|futebol de salão|beach|areia|praia|sala\b/i.test(name)) continue;
+    const classLabels = itemIds(e, "P2094").map((id) => label(classes.get(id)) ?? "");
+    if (isWomensLeague(name, classLabels)) continue;
+    result.push({ qid: e.id, name });
+  }
+  return result;
+}
+
+/**
+ * Sugestões para a moderação quando o país não tem liga nível 1 no Wikidata: ligas de futebol do país
+ * com quantos itens apontam para elas hoje (P118 sem data de fim), da maior para a menor.
+ */
+export async function fetchLeagueSuggestions(countryQid: string, limit = 8): Promise<Array<WikidataLeague & { members: number }>> {
+  const rows = await sparql(`
+    SELECT ?l (COUNT(DISTINCT ?c) AS ?n) WHERE {
+      ?l wdt:P17 wd:${countryQid} ; wdt:P31/wdt:P279* wd:${FOOTBALL_LEAGUE} .
+      FILTER NOT EXISTS { ?l wdt:P576 [] . }
+      ?c p:P118 ?s . ?s ps:P118 ?l .
+      FILTER NOT EXISTS { ?s pq:P582 [] . }
+    } GROUP BY ?l ORDER BY DESC(?n) LIMIT ${limit * 2}`);
+  const counts = new Map(rows.map((r) => [qid(r.l?.value), Number(r.n?.value ?? 0)]));
+  const leagues = await leaguesFrom([...counts.keys()]);
+  return leagues
+    .map((l) => ({ ...l, members: counts.get(l.qid) ?? 0 }))
+    .sort((a, b) => b.members - a.members)
+    .slice(0, limit);
+}
+
+/** Itens com P118 = liga (sem data de fim): clubes, mas também jogadores e partidas (league-rules filtra). */
+export async function fetchLeagueClubs(leagueQid: string): Promise<RawClub[]> {
+  const rows = await sparql(`
+    SELECT DISTINCT ?c WHERE {
+      ?c p:P118 ?s . ?s ps:P118 wd:${leagueQid} .
+      FILTER NOT EXISTS { ?s pq:P582 [] . }
+      FILTER NOT EXISTS { ?s wikibase:rank wikibase:DeprecatedRank . }
+    }`);
+  const entities = await fetchEntities(
+    rows.map((r) => qid(r.c?.value)),
+    "labels|claims",
+  );
+  return [...entities.values()].map((e) => ({
+    qid: e.id,
+    name: label(e) ?? e.id,
+    types: itemIds(e, "P31"),
+    dissolved: claims(e, "P576").length > 0,
+    countries: itemIds(e, "P17"),
+    leagues: statements(e, "P118"),
+    venues: statements(e, "P115"),
+    logoFile: firstValue<string>(e, "P154") ?? null,
+  }));
 }

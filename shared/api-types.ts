@@ -332,3 +332,37 @@ export type ReportedItem = {
   /** ISO da denúncia mais antiga em aberto. */
   firstReportAt: string;
 };
+
+// ── Mapa do país (1ª divisão) ────────────────────────────────────────────────
+
+export type LeagueClubRef = { name: string; shortName: string | null; crestUrl: string | null };
+
+/** Estádio de clube da 1ª divisão: pino com miniatura e zoom. */
+export type FirstDivisionPin = {
+  stadium: {
+    id: string;
+    name: string;
+    city: string | null;
+    capacity: number | null;
+    openedYear: number | null;
+    /** Miniatura 250px do Commons (null sem foto). */
+    thumbUrl: string | null;
+    photo: PhotoCredit | null;
+  };
+  /** Posição no viewBox do mapa. */
+  x: number;
+  y: number;
+  clubs: LeagueClubRef[];
+};
+
+export type CountryMap = {
+  country: { iso3: string; name: string };
+  viewBox: string;
+  outline: string;
+  league: { name: string; source: string; updatedAt: string | null; clubCount: number } | null;
+  firstDivision: FirstDivisionPin[];
+  /** Clubes da 1ª divisão sem estádio no catálogo (ou fora do território enquadrado). */
+  clubsWithoutPin: LeagueClubRef[];
+  /** Demais estádios de futebol aprovados: ponto simples, sem zoom. */
+  others: Array<{ id: string; name: string; x: number; y: number }>;
+};

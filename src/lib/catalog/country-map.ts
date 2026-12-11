@@ -1,0 +1,130 @@
+import "server-only";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
+import type { CountryMap, FirstDivisionPin, LeagueClubRef } from "@shared/api-types";
+import { db } from "@/db";
+import { countries, countryLeagues, leagueClubs, stadiums } from "@/db/schema";
+import { projectCountry } from "./country-geo";
+import { commonsThumb } from "./rules";
+
+/** Mapa do país: contorno, pinos da 1ª divisão (com miniatura) e os demais estádios (pontos). */
+export async function countryMapData(iso3: string): Promise<CountryMap | null> {
+  const [country] = await db
+    .select({ iso3: countries.iso3, name: countries.namePt })
+    .from(countries)
+    .where(eq(countries.iso3, iso3));
+  if (!country) return null;
+
+  const [venues, [league]] = await Promise.all([
+    db
+      .select({
+        id: stadiums.id,
+        name: stadiums.name,
+        city: stadiums.city,
+        lat: stadiums.lat,
+        lng: stadiums.lng,
+        capacity: sql<number | null>`coalesce(${stadiums.capacityOverride}, ${stadiums.capacity})`,
+        openedOn: stadiums.openedOn,
+        photoUrl: stadiums.photoUrl,
+        photoAuthor: stadiums.photoAuthor,
+        photoLicense: stadiums.photoLicense,
+        photoLicenseUrl: stadiums.photoLicenseUrl,
+        photoPageUrl: stadiums.photoPageUrl,
+      })
+      .from(stadiums)
+      .where(
+        and(
+          eq(stadiums.country, iso3),
+          eq(stadiums.status, "approved"),
+          sql`'futebol' = any(${stadiums.sports})`,
+          isNotNull(stadiums.lat),
+          isNotNull(stadiums.lng),
+        ),
+      ),
+    db.select().from(countryLeagues).where(eq(countryLeagues.country, iso3)),
+  ]);
+
+  const projection = projectCountry(
+    iso3,
+    venues.map((v) => [v.lng!, v.lat!]),
+  );
+  if (!projection) return null;
+
+  const published = league?.publishedAt && league.status !== "sem-liga" ? league : null;
+  const clubs = published
+    ? await db
+        .select({ name: leagueClubs.name, shortName: leagueClubs.shortName, crestUrl: leagueClubs.crestUrl, stadiumId: leagueClubs.stadiumId })
+        .from(leagueClubs)
+        .where(
+          and(
+            eq(leagueClubs.country, iso3),
+            or(eq(leagueClubs.lastSeenAt, published.publishedAt!), eq(leagueClubs.override, "incluir")),
+            sql`${leagueClubs.override} is distinct from 'excluir'`,
+          ),
+        )
+        .orderBy(leagueClubs.name)
+    : [];
+
+  const byId = new Map(venues.map((v) => [v.id, v]));
+  const pins = new Map<string, FirstDivisionPin>();
+  const clubsWithoutPin: LeagueClubRef[] = [];
+  for (const c of clubs) {
+    const ref: LeagueClubRef = { name: c.name, shortName: c.shortName, crestUrl: c.crestUrl };
+    const v = c.stadiumId ? byId.get(c.stadiumId) : undefined;
+    const point = v ? projection.project(v.lng!, v.lat!) : null;
+    if (!v || !point) {
+      clubsWithoutPin.push(ref);
+      continue;
+    }
+    const pin = pins.get(v.id);
+    if (pin) {
+      pin.clubs.push(ref);
+      continue;
+    }
+    pins.set(v.id, {
+      stadium: {
+        id: v.id,
+        name: v.name,
+        city: v.city || null,
+        capacity: v.capacity,
+        openedYear: v.openedOn ? v.openedOn.getUTCFullYear() : null,
+        thumbUrl: commonsThumb(v.photoUrl, 250),
+        photo:
+          v.photoUrl && v.photoLicense && v.photoPageUrl
+            ? {
+                url: commonsThumb(v.photoUrl, 960)!,
+                author: v.photoAuthor,
+                license: v.photoLicense,
+                licenseUrl: v.photoLicenseUrl,
+                pageUrl: v.photoPageUrl,
+              }
+            : null,
+      },
+      ...point,
+      clubs: [ref],
+    });
+  }
+
+  const others: CountryMap["others"] = [];
+  for (const v of venues) {
+    if (pins.has(v.id)) continue;
+    const point = projection.project(v.lng!, v.lat!);
+    if (point) others.push({ id: v.id, name: v.name, ...point });
+  }
+
+  return {
+    country,
+    viewBox: projection.viewBox,
+    outline: projection.outline,
+    league: published
+      ? {
+          name: published.name ?? "",
+          source: published.source ?? "",
+          updatedAt: published.publishedAt!.toISOString(),
+          clubCount: clubs.length,
+        }
+      : null,
+    firstDivision: [...pins.values()].sort((a, b) => a.stadium.name.localeCompare(b.stadium.name, "pt-BR")),
+    clubsWithoutPin,
+    others,
+  };
+}
