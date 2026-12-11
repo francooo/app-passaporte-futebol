@@ -50,6 +50,7 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="estadios" />
           <Stack.Screen name="estadio/[id]" />
+          <Stack.Screen name="mapa/[pais]" />
           <Stack.Screen name="registrar" />
           <Stack.Screen name="carimbo/[id]" />
           <Stack.Screen name="moderacao" />

@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CatalogCountry, StadiumDetail, StadiumPage } from "@shared/api-types";
+import type { CatalogCountry, CountryMap, StadiumDetail, StadiumPage } from "@shared/api-types";
 import type { Sport } from "@shared/sports";
 import { api, ApiRequestError } from "./api";
 
@@ -13,6 +13,8 @@ export const catalogApi = {
       `/api/catalog/stadiums?${new URLSearchParams({ country, page: String(page), ...(q ? { q } : {}), ...(sport ? { esporte: sport } : {}) })}`,
     ),
   stadium: (id: string) => api<StadiumDetail>(`/api/catalog/stadiums/${encodeURIComponent(id)}`),
+  /** Mapa do país: contorno, pinos da 1ª divisão e demais estádios. */
+  countryMap: (iso3: string) => api<CountryMap>(`/api/catalog/countries/${encodeURIComponent(iso3)}/map`),
 };
 
 type State<T> = { data: T | null; error: string | null; loading: boolean };

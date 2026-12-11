@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import type { NearbyStadium, StadiumSummary } from "@shared/api-types";
 import { SPORT_COPY, venuePlural, venueWord } from "@shared/sport-copy";
@@ -150,8 +150,21 @@ export default function MapaScreen() {
       <View style={styles.mapBox}>
         <Text style={[type.rotulo, styles.mapLabel]}>Mapa-múndi · toque num país</Text>
         <View style={styles.map}>
-          <WorldMap selected={selected} available={available} onSelect={setSelected} />
+          <WorldMap
+            selected={selected}
+            available={available}
+            onSelect={(iso3) => {
+              setSelected(iso3);
+              // Futebol: tocar no país abre o mapa do país com a 1ª divisão em destaque
+              if (sport === "futebol") router.push(`/mapa/${iso3}` as Href);
+            }}
+          />
         </View>
+        {sport === "futebol" && (
+          <Button variant="secundario" icon={<KitIcon name="map" size={20} />} onPress={() => router.push(`/mapa/${selected}` as Href)}>
+            {`Mapa de ${country?.name ?? selected} · 1ª divisão`}
+          </Button>
+        )}
         <Text style={styles.small}>Mapa: Natural Earth · Dados: Wikidata</Text>
       </View>
 
