@@ -359,6 +359,8 @@ export type CountryMap = {
   country: { iso3: string; name: string };
   viewBox: string;
   outline: string;
+  /** Países em volta, para preencher a janela do mapa (mesmas coordenadas do viewBox, podem passar dele). */
+  neighbors: string;
   league: { name: string; source: string; updatedAt: string | null; clubCount: number } | null;
   firstDivision: FirstDivisionPin[];
   /** Clubes da 1ª divisão sem estádio no catálogo (ou fora do território enquadrado). */

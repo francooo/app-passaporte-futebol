@@ -115,6 +115,7 @@ export async function countryMapData(iso3: string): Promise<CountryMap | null> {
     country,
     viewBox: projection.viewBox,
     outline: projection.outline,
+    neighbors: projection.neighbors,
     league: published
       ? {
           name: published.name ?? "",

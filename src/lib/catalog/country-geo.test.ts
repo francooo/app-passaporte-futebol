@@ -23,6 +23,16 @@ describe("projectCountry", () => {
     expect(p.project(-52.3, 4.9)).toBeNull();
   });
 
+  it("vizinhos preenchem a janela: Chile e Uruguai em volta da Argentina, França não", () => {
+    const p = projectCountry("ARG", [[-58.38, -34.6]])!;
+    expect(p.neighborIsos).toEqual(expect.arrayContaining(["CHL", "URY", "BOL", "PRY"]));
+    expect(p.neighborIsos).not.toContain("ARG");
+    expect(p.neighborIsos).not.toContain("FRA");
+    expect(p.neighbors.length).toBeGreaterThan(1000);
+    // País largo (Rússia): vizinhos acima/abaixo também aparecem
+    expect(projectCountry("RUS", [[37.6, 55.75]])!.neighborIsos).toEqual(expect.arrayContaining(["KAZ", "MNG", "FIN"]));
+  });
+
   it("país desconhecido devolve null", () => {
     expect(projectCountry("ZZZ", [])).toBeNull();
   });

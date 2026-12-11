@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centerOn, clampCamera, lerpCamera, clusterPins, MAX_ZOOM, zoomAround, zoomIntoCluster } from "../../../shared/map-camera";
+import { centerOn, clampCamera, homeCamera, lerpCamera, clusterPins, MAX_ZOOM, zoomAround, zoomIntoCluster } from "../../../shared/map-camera";
 
 describe("clusterPins", () => {
   it("junta pinos sobrepostos e mantém os distantes", () => {
@@ -67,5 +67,19 @@ describe("câmera", () => {
     // Muito juntos: vai ao máximo; já no máximo, desiste (a interface lista os estádios)
     expect(zoomIntoCluster([{ x: 0, y: 0 }, { x: 0.1, y: 0 }], 30, 1, 1000, 1000)!.k).toBe(MAX_ZOOM);
     expect(zoomIntoCluster([{ x: 0, y: 0 }, { x: 0.1, y: 0 }], 30, MAX_ZOOM, 1000, 1000)).toBeNull();
+  });
+
+  it("janela maior que o mapa: centraliza no eixo que sobra e trava no que não cabe", () => {
+    // País alto (1000 × 2400) numa janela larga (2500 × 1000 em unidades do mapa, após o "contain")
+    expect(homeCamera(2500, 2400, 1000, 2400)).toEqual({ k: 1, tx: 750, ty: 0 });
+    // Arrastar no zoom 1 não tira o país do centro
+    expect(clampCamera({ k: 1, tx: 0, ty: -300 }, 2500, 2400, 1000, 2400)).toEqual({ k: 1, tx: 750, ty: 0 });
+    // Com zoom 4 o país (4000 de largura) passa da janela: volta a valer o limite das bordas
+    expect(clampCamera({ k: 4, tx: 100, ty: 0 }, 2500, 2400, 1000, 2400).tx).toBe(0);
+    expect(clampCamera({ k: 4, tx: -9999, ty: 0 }, 2500, 2400, 1000, 2400).tx).toBe(2500 - 4000);
+    // País largo numa janela estreita: centraliza na vertical
+    expect(homeCamera(1000, 1600, 1000, 600)).toEqual({ k: 1, tx: 0, ty: 500 });
+    // centerOn respeita o tamanho do mapa
+    expect(centerOn({ x: 500, y: 1200 }, 6, 2500, 2400, 1000, 2400)).toEqual({ k: 6, tx: 1250 - 3000, ty: 1200 - 7200 });
   });
 });

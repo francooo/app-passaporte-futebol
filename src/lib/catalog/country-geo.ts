@@ -15,10 +15,12 @@ const PADDING = 28;
 
 const topo = shapes as unknown as Topology<{ countries: GeometryCollection }>;
 let byIso: Map<string, Feature<MultiPolygon>> | null = null;
+let allFeatures: Feature<MultiPolygon | Polygon>[] = [];
 
 function shapeOf(iso3: string): Feature<MultiPolygon> | null {
   if (!byIso) {
     const all = feature(topo, topo.objects.countries) as unknown as { features: Feature<MultiPolygon | Polygon>[] };
+    allFeatures = all.features;
     byIso = new Map(
       all.features.map((f) => [
         String(f.id),
@@ -59,6 +61,10 @@ export function mainTerritory(shape: Feature<MultiPolygon>, points: Array<[numbe
 export type CountryProjection = {
   viewBox: string;
   outline: string;
+  /** Países em volta (mesma projeção, recortados), para preencher a janela quando ela é maior que o país. */
+  neighbors: string;
+  /** Códigos dos países desenhados em `neighbors` (para testes e diagnóstico; não vai para a API). */
+  neighborIsos: string[];
   /** Posição no viewBox, ou null quando o ponto fica fora do território principal enquadrado. */
   project: (lng: number, lat: number) => { x: number; y: number } | null;
 };
@@ -80,6 +86,7 @@ export function projectCountry(iso3: string, points: Array<[number, number]>): C
   return {
     viewBox: `0 0 ${MAP_WIDTH} ${height}`,
     outline,
+    ...neighborsOf(iso3, projection.scale(), projection.translate(), height),
     project: (lng, lat) => {
       const p = projection([lng, lat]);
       if (!p) return null;
@@ -88,4 +95,53 @@ export function projectCountry(iso3: string, points: Array<[number, number]>): C
       return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
     },
   };
+}
+
+/**
+ * Janela do mapa: de 0,6 (celular em pé) a 2 (tela larga) de largura por altura. No enquadramento inicial
+ * o país fica inteiro e centralizado ("contain"); a folga em volta mostra os vizinhos até a borda da janela.
+ */
+const VIEW_ASPECT = { min: 0.7, max: 2 };
+
+function neighborsOf(iso3: string, scale: number, translate: [number, number], height: number) {
+  const mx = Math.max(PADDING, (height * VIEW_ASPECT.max - MAP_WIDTH) / 2) + PADDING;
+  const my = Math.max(PADDING, (MAP_WIDTH / VIEW_ASPECT.min - height) / 2) + PADDING;
+  const projection = geoMercator()
+    .scale(scale)
+    .translate(translate)
+    .clipExtent([
+      [-mx, -my],
+      [MAP_WIDTH + mx, height + my],
+    ]);
+  const path = geoPath(projection).digits(0);
+  const drawn = allFeatures
+    .filter((f) => String(f.id) !== iso3)
+    .map((f) => ({ iso: String(f.id), d: thinPath(path(f) ?? "", 3) }))
+    .filter((n) => n.d);
+  return { neighbors: drawn.map((n) => n.d).join(""), neighborIsos: drawn.map((n) => n.iso) };
+}
+
+/**
+ * Simplifica um path "M x,y L x,y … Z" (saída do d3 com digits(0)): descarta pontos a menos de `min`
+ * unidades do último mantido e anéis pequenos demais (ilhotas com menos de 3 pontos ou caixa menor que 2×`min`). Os vizinhos são só contexto: perder
+ * detalhe da costa não importa, e o JSON da API fica bem menor.
+ */
+export function thinPath(d: string, min: number): string {
+  const out: string[] = [];
+  for (const ring of d.split("M").filter(Boolean)) {
+    const pts = ring
+      .replace(/Z$/, "")
+      .split("L")
+      .map((xy) => xy.split(",").map(Number) as [number, number]);
+    const kept: [number, number][] = [];
+    for (const p of pts) {
+      const last = kept[kept.length - 1];
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= min) kept.push(p);
+    }
+    const xs = kept.map((p) => p[0]);
+    const ys = kept.map((p) => p[1]);
+    const big = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) >= min * 2;
+    if (kept.length >= 3 && big) out.push(`M${kept.map((p) => p.join(",")).join("L")}Z`);
+  }
+  return out.join("");
 }

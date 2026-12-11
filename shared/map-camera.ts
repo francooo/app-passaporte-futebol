@@ -13,23 +13,49 @@ export const FOCUS_ZOOM = 6;
 
 export const IDENTITY: Camera = { k: 1, tx: 0, ty: 0 };
 
-/** Mantém o mapa preenchendo a área visível (sem arrastar para o vazio). */
-export function clampCamera(c: Camera, width: number, height: number): Camera {
+/**
+ * Limita a câmera. `width`/`height` = janela visível; `contentW`/`contentH` = tamanho do mapa (padrão: igual à janela).
+ * Em cada eixo: se o mapa com zoom cabe na janela, fica centralizado; senão, não deixa arrastar para o vazio.
+ * Worklet: o app chama na UI thread durante os gestos.
+ */
+export function clampCamera(c: Camera, width: number, height: number, contentW = width, contentH = height): Camera {
+  "worklet";
   const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, c.k));
-  const clamp = (t: number, size: number) => Math.min(0, Math.max(size - size * k, t));
-  return { k, tx: clamp(c.tx, width), ty: clamp(c.ty, height) };
+  const clamp = (t: number, view: number, content: number) => {
+    const size = content * k;
+    if (size <= view) return (view - size) / 2;
+    return Math.min(0, Math.max(view - size, t));
+  };
+  return { k, tx: clamp(c.tx, width, contentW), ty: clamp(c.ty, height, contentH) };
+}
+
+/** Enquadramento inicial: zoom 1, mapa centralizado na janela. */
+export function homeCamera(width: number, height: number, contentW = width, contentH = height): Camera {
+  "worklet";
+  return clampCamera(IDENTITY, width, height, contentW, contentH);
 }
 
 /** Zoom mantendo fixo o ponto da tela (cx, cy): roda do mouse, pinça, duplo toque. */
-export function zoomAround(c: Camera, factor: number, cx: number, cy: number, width: number, height: number): Camera {
+export function zoomAround(
+  c: Camera,
+  factor: number,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  contentW = width,
+  contentH = height,
+): Camera {
+  "worklet";
   const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, c.k * factor));
   const ratio = k / c.k;
-  return clampCamera({ k, tx: cx - (cx - c.tx) * ratio, ty: cy - (cy - c.ty) * ratio }, width, height);
+  return clampCamera({ k, tx: cx - (cx - c.tx) * ratio, ty: cy - (cy - c.ty) * ratio }, width, height, contentW, contentH);
 }
 
 /** Câmera que põe o ponto no centro da área visível com zoom k. */
-export function centerOn(p: Point, k: number, width: number, height: number): Camera {
-  return clampCamera({ k, tx: width / 2 - p.x * k, ty: height / 2 - p.y * k }, width, height);
+export function centerOn(p: Point, k: number, width: number, height: number, contentW = width, contentH = height): Camera {
+  "worklet";
+  return clampCamera({ k, tx: width / 2 - p.x * k, ty: height / 2 - p.y * k }, width, height, contentW, contentH);
 }
 
 export const easeOutCubic = (t: number) => {
