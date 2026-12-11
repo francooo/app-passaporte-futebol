@@ -244,3 +244,13 @@ export const visitPhotosSchema = z.object({ photoIds: z.array(z.string().min(1))
 /** Moderação de denúncia: manter (volta a aparecer) ou remover. */
 export const moderationReportSchema = z.object({ action: z.enum(["keep", "remove"]) });
 export type ModerationReportInput = z.input<typeof moderationReportSchema>;
+
+/** Moderação da 1ª divisão de um país (aba Ligas). */
+const clubId = z.string().min(1).max(64);
+export const moderationLeagueSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("escolher"), leagueQid: z.string().regex(/^Q\d+$/), name: z.string().trim().min(1).max(200) }),
+  z.object({ action: z.literal("confirmar") }),
+  z.object({ action: z.literal("sincronizar") }),
+  z.object({ action: z.enum(["excluir", "incluir", "restaurar"]), clubId }),
+  z.object({ action: z.literal("estadio"), clubId, stadiumId: z.string().min(1).max(64).nullable() }),
+]);

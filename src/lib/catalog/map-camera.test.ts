@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centerOn, clampCamera, clusterPins, MAX_ZOOM, zoomAround, zoomToSeparate } from "../../../shared/map-camera";
+import { centerOn, clampCamera, lerpCamera, clusterPins, MAX_ZOOM, zoomAround, zoomIntoCluster } from "../../../shared/map-camera";
 
 describe("clusterPins", () => {
   it("junta pinos sobrepostos e mantém os distantes", () => {
@@ -38,13 +38,34 @@ describe("câmera", () => {
     expect((400 - c.ty) / c.k).toBeCloseTo(400);
   });
 
+  it("voo: começa e termina exatos e mantém o centro em linha reta", () => {
+    const a = { k: 1, tx: 0, ty: 0 };
+    const b = centerOn({ x: 800, y: 200 }, 8, 1000, 1000);
+    expect(lerpCamera(a, b, 0, 1000, 1000)).toEqual(a);
+    const end = lerpCamera(a, b, 1, 1000, 1000);
+    expect(end.k).toBeCloseTo(8);
+    expect(end.tx).toBeCloseTo(b.tx);
+    expect(end.ty).toBeCloseTo(b.ty);
+    const mid = lerpCamera(a, b, 0.5, 1000, 1000);
+    expect((500 - mid.tx) / mid.k).toBeCloseTo(650); // centro a meio caminho de 500 → 800
+  });
+
   it("limita o zoom", () => {
     expect(clampCamera({ k: 999, tx: 0, ty: 0 }, 100, 100).k).toBe(MAX_ZOOM);
     expect(clampCamera({ k: 0.2, tx: 50, ty: 50 }, 100, 100)).toEqual({ k: 1, tx: 0, ty: 0 });
   });
 
-  it("zoom para separar: calcula ou desiste (estádios vizinhos)", () => {
-    expect(zoomToSeparate([{ x: 0, y: 0 }, { x: 10, y: 0 }], 30, 1)).toBeCloseTo(3.45);
-    expect(zoomToSeparate([{ x: 0, y: 0 }, { x: 0.1, y: 0 }], 30, 1)).toBeNull();
+  it("zoom na bolha: separa, enquadra a bolha inteira ou desiste no máximo", () => {
+    // Dois pinos a 10 unidades, pino de 30: precisa de 3,45×
+    const z = zoomIntoCluster([{ x: 0, y: 0 }, { x: 10, y: 0 }], 30, 1, 1000, 1000)!;
+    expect(z.k).toBeCloseTo(3.45);
+    expect(z.center).toEqual({ x: 5, y: 0 });
+    // Par colado (Córdoba) + um estádio 100 unidades abaixo (Río Cuarto): o zoom para onde os três cabem
+    const fit = zoomIntoCluster([{ x: 470, y: 536 }, { x: 471, y: 537 }, { x: 465, y: 634 }], 30, 1, 1000, 1000)!;
+    expect(fit.k).toBeLessThan(10);
+    expect(fit.center.y).toBeCloseTo(585);
+    // Muito juntos: vai ao máximo; já no máximo, desiste (a interface lista os estádios)
+    expect(zoomIntoCluster([{ x: 0, y: 0 }, { x: 0.1, y: 0 }], 30, 1, 1000, 1000)!.k).toBe(MAX_ZOOM);
+    expect(zoomIntoCluster([{ x: 0, y: 0 }, { x: 0.1, y: 0 }], 30, MAX_ZOOM, 1000, 1000)).toBeNull();
   });
 });

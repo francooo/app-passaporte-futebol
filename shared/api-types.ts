@@ -366,3 +366,42 @@ export type CountryMap = {
   /** Demais estádios de futebol aprovados: ponto simples, sem zoom. */
   others: Array<{ id: string; name: string; x: number; y: number }>;
 };
+
+// ── Moderação de ligas ──────────────────────────────────────────────────────
+
+export type LeagueOverviewRow = {
+  iso3: string;
+  name: string;
+  /** "alerta": a última sincronização falhou ou foi barrada pela trava (lista anterior mantida). */
+  state: "alerta" | "sem-liga" | "auto" | "confirmada";
+  league: string | null;
+  source: string | null;
+  clubCount: number;
+  withoutStadium: number;
+  syncError: string | null;
+  lastSyncedAt: string | null;
+};
+
+export type LeagueClubRow = {
+  id: string;
+  name: string;
+  crestUrl: string | null;
+  wikidataUrl: string | null;
+  /** Veio na última sincronização publicada. */
+  inLatest: boolean;
+  /** Aparece no mapa (última lista ou incluído à mão, e não excluído). */
+  current: boolean;
+  override: "incluir" | "excluir" | null;
+  stadium: { id: string; name: string; city: string | null } | null;
+  stadiumLocked: boolean;
+};
+
+export type LeagueDetail = {
+  country: { iso3: string; name: string };
+  league: { name: string | null; qid: string | null; source: string | null; status: string; syncError: string | null; publishedAt: string | null } | null;
+  /** País com liga da football-data: a moderação não troca a liga, só corrige clubes. */
+  fixedSource: boolean;
+  clubs: LeagueClubRow[];
+};
+
+export type LeagueSuggestion = { qid: string; name: string; members: number };

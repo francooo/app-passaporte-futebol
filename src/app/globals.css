@@ -113,3 +113,16 @@
     text-transform: uppercase;
   }
 }
+
+/* Mapa do país: entrada, pinos e o "card explodido" (o reduce motion global zera as durações) */
+@keyframes mapa-entrada { from { opacity: 0; transform: scale(0.88); } }
+@keyframes mapa-pino { from { opacity: 0; transform: scale(0); } }
+@keyframes mapa-fundo { from { opacity: 0; } }
+@keyframes mapa-card { from { opacity: 0; transform: translateY(28px) scale(0.96); } }
+@keyframes mapa-foto { from { opacity: 0; transform: scale(1.15); } }
+@keyframes mapa-mola {
+  0% { opacity: 0; transform: scale(0.3) rotate(-12deg); }
+  60% { opacity: 1; transform: scale(1.12) rotate(3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes mapa-surge { from { opacity: 0; transform: translateY(10px); } }

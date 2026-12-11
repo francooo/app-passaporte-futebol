@@ -7,7 +7,7 @@ export type Camera = { k: number; tx: number; ty: number };
 export type Point = { x: number; y: number };
 
 export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 24;
+export const MAX_ZOOM = 40;
 /** Zoom do "voo" até um estádio da 1ª divisão. */
 export const FOCUS_ZOOM = 6;
 
@@ -32,12 +32,25 @@ export function centerOn(p: Point, k: number, width: number, height: number): Ca
   return clampCamera({ k, tx: width / 2 - p.x * k, ty: height / 2 - p.y * k }, width, height);
 }
 
-export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+export const easeOutCubic = (t: number) => {
+  "worklet";
+  return 1 - Math.pow(1 - t, 3);
+};
 
-export function lerpCamera(a: Camera, b: Camera, t: number): Camera {
-  // Zoom interpolado em escala logarítmica: o voo parece uniforme
+/**
+ * Passo do voo: zoom em escala logarítmica e o centro da vista em linha reta (no mapa),
+ * para o estádio de destino não escapar da tela no meio do caminho. Worklet: o app roda na UI thread.
+ */
+export function lerpCamera(a: Camera, b: Camera, t: number, width: number, height: number): Camera {
+  "worklet";
   const k = Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * t);
-  return { k, tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t };
+  const ax = (width / 2 - a.tx) / a.k;
+  const ay = (height / 2 - a.ty) / a.k;
+  const bx = (width / 2 - b.tx) / b.k;
+  const by = (height / 2 - b.ty) / b.k;
+  const cx = ax + (bx - ax) * t;
+  const cy = ay + (by - ay) * t;
+  return { k, tx: width / 2 - cx * k, ty: height / 2 - cy * k };
 }
 
 export type Cluster<T> = Point & { items: T[] };
@@ -77,17 +90,28 @@ export function boundsOf(points: Point[]) {
 }
 
 /**
- * Zoom ao tocar numa bolha: o suficiente para os pinos se separarem (distância mínima entre eles
- * passa do diâmetro do pino, em unidades do viewBox), limitado a MAX_ZOOM. Devolve null quando nem no zoom máximo separa:
+ * Zoom ao tocar numa bolha: aproxima até os pinos se separarem (distância mínima entre eles passa do
+ * diâmetro do pino, em unidades do viewBox), sem deixar estádios da bolha fora da tela e sem passar de
+ * MAX_ZOOM. Centraliza no meio da caixa dos estádios. Devolve null quando não dá para aproximar mais:
  * aí a interface mostra a lista dos estádios da bolha.
  */
-export function zoomToSeparate(points: Point[], pinDiameter: number, current: number): number | null {
+export function zoomIntoCluster(
+  points: Point[],
+  pinDiameter: number,
+  current: number,
+  width: number,
+  height: number,
+): { k: number; center: Point } | null {
   let nearest = Infinity;
   for (let i = 0; i < points.length; i++)
     for (let j = i + 1; j < points.length; j++)
       nearest = Math.min(nearest, Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y));
-  if (!Number.isFinite(nearest)) return current;
-  const needed = (pinDiameter * 1.15) / Math.max(nearest, 1e-6);
-  if (needed > MAX_ZOOM) return null;
-  return Math.max(current * 1.5, needed);
+  const needed = Number.isFinite(nearest) ? (pinDiameter * 1.15) / Math.max(nearest, 1e-6) : current;
+  const b = boundsOf(points);
+  // Caixa da bolha + margem de um pino de cada lado cabendo na área visível
+  // (o pino tem tamanho fixo na tela: a margem não escala com o zoom)
+  const fitAxis = (span: number, size: number) => (span > 0 ? Math.max(1, size - pinDiameter * 2) / span : Infinity);
+  const fit = Math.min(fitAxis(b.x1 - b.x0, width), fitAxis(b.y1 - b.y0, height));
+  const k = Math.min(MAX_ZOOM, fit, Math.max(current * 1.5, needed));
+  return k > current * 1.05 ? { k, center: { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } } : null;
 }

@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { CountryMap, FirstDivisionPin, LeagueClubRef } from "@shared/api-types";
 import { db } from "@/db";
-import { countries, countryLeagues, leagueClubs, stadiums } from "@/db/schema";
+import { countries, countryLeagues, leagueClubs, stadiums, visits } from "@/db/schema";
 import { projectCountry } from "./country-geo";
 import { commonsThumb } from "./rules";
 
@@ -127,4 +127,14 @@ export async function countryMapData(iso3: string): Promise<CountryMap | null> {
     clubsWithoutPin,
     others,
   };
+}
+
+/** Estádios (entre os informados) em que o usuário já tem carimbo: selo "Você já carimbou" no card. */
+export async function stampedStadiumIds(userId: string, stadiumIds: string[]): Promise<string[]> {
+  if (!stadiumIds.length) return [];
+  const rows = await db
+    .selectDistinct({ id: visits.stadiumId })
+    .from(visits)
+    .where(and(eq(visits.userId, userId), inArray(visits.stadiumId, stadiumIds)));
+  return rows.map((r) => r.id);
 }

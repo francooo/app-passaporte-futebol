@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import type { UpcomingMatch } from "@shared/api-types";
 import { SPORT_COPY, venuePlural } from "@shared/sport-copy";
 import { parseSport, SPORT_INFO, SPORTS, type Sport } from "@shared/sports";
+import { CountryMap, CountryMapProvider, FirstDivisionList } from "@/components/catalog/country-map";
 import { CountrySelect } from "@/components/catalog/country-select";
 import { NearMe } from "@/components/catalog/near-me";
 import { StadiumRow } from "@/components/catalog/stadium-bits";
 import { WorldMap } from "@/components/catalog/world-map";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { cn } from "@/lib/cn";
+import { countryMapData, stampedStadiumIds } from "@/lib/catalog/country-map";
 import { listCountries, listStadiums, searchStadiums } from "@/lib/catalog/queries";
+import { getCurrentUser } from "@/lib/dal";
+import { upcomingByStadium } from "@/lib/matches/queries";
 
 export const metadata: Metadata = { title: "Mapa" };
 
@@ -33,7 +38,7 @@ export default function MapaPage({ searchParams }: PageProps<"/app/mapa">) {
 }
 
 async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searchParams">) {
-  const { pais, q: rawQ, esporte } = await searchParams;
+  const { pais, mundo, q: rawQ, esporte } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.trim().slice(0, 80) : "";
   // Filtro de esporte: países, ranking e próximos jogos só daquele esporte (padrão: futebol)
   const sport: Sport = parseSport(typeof esporte === "string" ? esporte : null) ?? "futebol";
@@ -41,13 +46,21 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
   const available = new Map(countries.map((c) => [c.iso3, c.name]));
   // Busca da barra superior: um nome de país seleciona o país; o texto também procura estádios e cidades
   const byName = q ? countries.find((c) => fold(c.name) === fold(q)) : undefined;
-  const requested = typeof pais === "string" ? pais.toUpperCase() : (byName?.iso3 ?? DEFAULT_COUNTRY);
+  const requested =
+    typeof pais === "string" ? pais.toUpperCase() : typeof mundo === "string" ? mundo.toUpperCase() : (byName?.iso3 ?? DEFAULT_COUNTRY);
   const selected = available.has(requested) ? requested : available.has(DEFAULT_COUNTRY) ? DEFAULT_COUNTRY : (countries[0]?.iso3 ?? DEFAULT_COUNTRY);
   const country = countries.find((c) => c.iso3 === selected);
-  const [top, found] = await Promise.all([
+  // Com um país escolhido (futebol): mapa do país com a 1ª divisão em destaque; sem país, o mapa-múndi
+  const showCountry = sport === "futebol" && typeof pais === "string" && available.has(requested);
+  const [top, found, mapData] = await Promise.all([
     listStadiums({ country: selected, pageSize: TOP, sport }),
     q.length >= 2 && !byName ? searchStadiums(q, 12, sport) : Promise.resolve(null),
+    showCountry ? countryMapData(selected) : Promise.resolve(null),
   ]);
+  const pinIds = mapData?.firstDivision.map((p) => p.stadium.id) ?? [];
+  const [upcoming, stamped] = mapData
+    ? await Promise.all([upcomingByStadium(pinIds), getCurrentUser().then((u) => stampedStadiumIds(u.id, pinIds))])
+    : [new Map(), [] as string[]];
   const sportHref = (s: Sport) => `/app/mapa?${new URLSearchParams({ pais: selected, ...(s !== "futebol" ? { esporte: s } : {}) })}`;
   const source = SPORT_COPY[sport].source;
 
@@ -95,12 +108,32 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
           )}
         </section>
       )}
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:gap-8">
+    <Grid mapData={mapData} upcoming={upcoming} stamped={stamped}>
       <section className="rounded-2xl border-4 border-ingresso bg-white p-3 lg:col-span-8 lg:flex lg:flex-col lg:p-6">
-        <p className="rotulo-display mb-2 text-xs text-suave lg:text-sm">Mapa-múndi · toque num país</p>
-        <WorldMap selected={selected} available={available} sport={sport} className="lg:my-auto" />
+        {mapData ? (
+          <>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="rotulo-display text-xs text-suave lg:text-sm">
+                {mapData.country.name} · {mapData.league ? "toque num estádio da 1ª divisão" : "estádios do catálogo"}
+              </p>
+              <Link
+                href={`/app/mapa?mundo=${selected}`}
+                scroll={false}
+                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-estadio/30 px-3 text-sm font-semibold text-estadio hover:bg-partida/50"
+              >
+                <KitIcon name="globe" size={18} /> Ver mapa-múndi
+              </Link>
+            </div>
+            <CountryMap />
+          </>
+        ) : (
+          <>
+            <p className="rotulo-display mb-2 text-xs text-suave lg:text-sm">Mapa-múndi · toque num país</p>
+            <WorldMap selected={selected} available={available} sport={sport} className="lg:my-auto" />
+          </>
+        )}
         <p className="mt-2 text-xs text-suave">
-          Mapa: Natural Earth · Dados: Wikidata ·{" "}
+          Mapa: Natural Earth · Dados: Wikidata{mapData?.league?.source === "football-data" ? " e football-data.org" : ""} ·{" "}
           <Link href="/creditos" className="underline underline-offset-2">
             Créditos das imagens
           </Link>
@@ -111,6 +144,8 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
         <CountrySelect countries={countries} selected={selected} sport={sport} />
 
         <NearMe sport={sport} selected={selected} />
+
+        {mapData && <FirstDivisionList />}
 
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="titulo-display text-2xl text-estadio">
@@ -147,8 +182,29 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
           Ver todos: {venuePlural(sport).toLowerCase()} <KitIcon name="arrow-right" size={20} />
         </Link>
       </aside>
+    </Grid>
     </div>
-    </div>
+  );
+}
+
+/** Grade mapa + lateral; com o mapa do país, o provider liga os pinos, a lista e o card. */
+function Grid({
+  mapData,
+  upcoming,
+  stamped,
+  children,
+}: {
+  mapData: Awaited<ReturnType<typeof countryMapData>>;
+  upcoming: Map<string, UpcomingMatch[]>;
+  stamped: string[];
+  children: React.ReactNode;
+}) {
+  const grid = <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:gap-8">{children}</div>;
+  if (!mapData) return grid;
+  return (
+    <CountryMapProvider data={mapData} upcoming={Object.fromEntries(upcoming)} stamped={stamped}>
+      {grid}
+    </CountryMapProvider>
   );
 }
 
