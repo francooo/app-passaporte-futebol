@@ -93,3 +93,49 @@ const WOMEN = /\b(women|womens|feminin[oa]?|femenin[oa]?|femminile|frauen|femini
 export function isWomensLeague(name: string, classLabels: string[] = []) {
   return [name, ...classLabels].some((t) => WOMEN.test(t.normalize("NFD").replace(/[̀-ͯ]/g, "")));
 }
+
+/**
+ * Ordena ligas pelo peso dos estádios dos seus clubes: soma da capacidade dos estádios (cada estádio conta
+ * uma vez por liga). A 1ª divisão é a liga dos donos dos maiores estádios; divisões de baixo, ligas
+ * amadoras e regionais ficam atrás mesmo quando o Wikidata lista mais clubes nelas.
+ */
+export function rankLeaguesByStadiums(
+  links: ReadonlyArray<{ stadium: string; league: string }>,
+  capacityOf: ReadonlyMap<string, number | null>,
+): Array<{ league: string; score: number; stadiums: number }> {
+  const byLeague = new Map<string, Set<string>>();
+  for (const { stadium, league } of links) {
+    if (!byLeague.has(league)) byLeague.set(league, new Set());
+    byLeague.get(league)!.add(stadium);
+  }
+  return [...byLeague.entries()]
+    .map(([league, set]) => ({
+      league,
+      stadiums: set.size,
+      score: [...set].reduce((sum, st) => sum + (capacityOf.get(st) ?? 0), 0),
+    }))
+    .sort((a, b) => b.score - a.score || b.stadiums - a.stadiums || a.league.localeCompare(b.league));
+}
+
+/**
+ * Nome de divisão de baixo, copa ou liga amadora/regional/de base: na descoberta pelos maiores estádios,
+ * essas ligas nunca viram "1ª divisão" (melhor o país ficar sem zoom do que mostrar a divisão errada).
+ */
+const LOWER_TIER =
+  /\b(segund[ao]|second|terc[ei]r[ao]|tercera|third|cuart[ao]|quart[ao]|fourth|2nd|3rd|two|three|ii|iii|b|c|2|3|4|intermedia|amateur|amador[ao]?|aficionad[oa]s?|regional|provincial|state|estadual|copa|cup|taça|coupe|pokal|kupa|trophy|reserv[ae]s?|youth|juvenil|sub-?\d+|u-?\d+|promotion|promoción|ascenso|next pro|development|expansion|arena|indoor)\b/i;
+
+export function isLowerTierName(name: string) {
+  return LOWER_TIER.test(name.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+
+/**
+ * Ligas que a descoberta pelos maiores estádios escolheu errado (conferido em 2026-12-11): 2ª divisão com
+ * nome de "First Division", liga regional ou liga de outro país. O país cai no próximo passo (API-Football).
+ * "*" = não usar a descoberta no país (só ligas regionais no Wikidata).
+ */
+export const REJECTED_DISCOVERY: Readonly<Record<string, readonly string[]>> = {
+  GIN: ["Q585371"], // liga da RD Congo
+  IRQ: ["Q108265766"], // Iraqi First Division League (2ª divisão; a 1ª é a Stars League)
+  NAM: ["Q1964263"], // Namibia First Division (2ª divisão)
+  NZL: ["*"], // Northern, Central… (só ligas regionais; a nacional não tem clubes atuais no Wikidata)
+};

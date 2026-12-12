@@ -18,7 +18,7 @@ const STATE_CLASS: Record<LeagueOverviewRow["state"], string> = {
   auto: "bg-white text-estadio border border-estadio/30",
   confirmada: "bg-visita text-estadio",
 };
-const SOURCE_LABEL: Record<string, string> = { "football-data": "football-data.org", "wikidata-nivel1": "Wikidata (nível 1)", moderacao: "escolhida pela moderação" };
+const SOURCE_LABEL: Record<string, string> = { "football-data": "football-data.org", "wikidata-nivel1": "Wikidata (nível 1)", "wikidata-estadios": "Wikidata (liga dos maiores estádios)", "api-football-2024": "API-Football (temporada 2024)", moderacao: "escolhida pela moderação" };
 const input =
   "min-h-11 w-full rounded-xl border border-linha bg-white px-3 text-tinta outline-none placeholder:text-suave focus:border-estadio focus:ring-2 focus:ring-estadio/30";
 

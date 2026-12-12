@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentStatements, isCurrentMember, isWomensLeague, pickStadium, plausibleLeagueSize, type RawClub, type Statement } from "./league-rules";
+import { currentStatements, isCurrentMember, isWomensLeague, isLowerTierName, pickStadium, plausibleLeagueSize, rankLeaguesByStadiums, type RawClub, type Statement } from "./league-rules";
 
 const PRIMERA = "Q223170";
 const NACIONAL = "Q1000";
@@ -79,5 +79,74 @@ describe("plausibleLeagueSize e isWomensLeague", () => {
     expect(isWomensLeague("Campeonato Argentino de Futebol Feminino")).toBe(true);
     expect(isWomensLeague("Primeira Divisão da Argentina")).toBe(false);
     expect(isWomensLeague("Liga X", ["women's association football"])).toBe(true);
+  });
+});
+
+describe("rankLeaguesByStadiums", () => {
+  it("1ª divisão = liga dos donos dos maiores estádios, mesmo com menos clubes listados", () => {
+    const capacity = new Map<string, number | null>([
+      ["grande1", 80000],
+      ["grande2", 60000],
+      ["medio", 20000],
+      ["peq1", 5000],
+      ["peq2", 4000],
+      ["peq3", 3000],
+      ["peq4", 2000],
+    ]);
+    const links = [
+      { stadium: "grande1", league: "primeira" },
+      { stadium: "grande2", league: "primeira" },
+      { stadium: "grande2", league: "primeira" }, // dois clubes no mesmo estádio: conta uma vez
+      { stadium: "medio", league: "segunda" },
+      { stadium: "peq1", league: "segunda" },
+      { stadium: "peq2", league: "segunda" },
+      { stadium: "peq3", league: "segunda" },
+      { stadium: "peq4", league: "amadora" },
+      { stadium: "desconhecido", league: "amadora" },
+    ];
+    const ranked = rankLeaguesByStadiums(links, capacity);
+    expect(ranked.map((r) => r.league)).toEqual(["primeira", "segunda", "amadora"]);
+    expect(ranked[0]).toEqual({ league: "primeira", score: 140000, stadiums: 2 });
+    expect(ranked[2].score).toBe(2000);
+  });
+
+  it("sem ligas: lista vazia", () => {
+    expect(rankLeaguesByStadiums([], new Map())).toEqual([]);
+  });
+});
+
+describe("isLowerTierName", () => {
+  it("barra divisões de baixo, copas e ligas amadoras", () => {
+    for (const n of [
+      "Segunda División (Campeonato Peruano de Futebol)",
+      "Campeonato Equatoriano de Futebol – Segunda Divisão",
+      "Copa Peru",
+      "Liga Nacional B",
+      "K League 2",
+      "Botola 2",
+      "China League Two",
+      "Japan Football League Division 3",
+      "Liga de Futebol Amador da Rússia",
+      "MLS Next Pro",
+      "USL Premier Development League",
+      "Belgian Provincial leagues",
+    ])
+      expect(isLowerTierName(n), n).toBe(true);
+  });
+  it("deixa passar as ligas principais", () => {
+    for (const n of [
+      "Campeonato Japonês de futebol",
+      "Russian Premier Liga",
+      "Major League Soccer",
+      "Liga MX",
+      "Jupiler Pro League",
+      "Super Liga Chinesa",
+      "A-League",
+      "Campeonato Chileno de Futebol",
+      "Liga AUF Uruguaya",
+      "Primera División",
+      "Botola Pro",
+    ])
+      expect(isLowerTierName(n), n).toBe(false);
   });
 });

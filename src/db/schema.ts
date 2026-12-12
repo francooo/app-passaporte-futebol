@@ -242,7 +242,7 @@ export const countryLeagues = pgTable("country_leagues", {
     .references(() => countries.iso3, { onDelete: "cascade" }),
   leagueQid: text("league_qid"),
   name: text("name"),
-  /** "football-data" | "wikidata-nivel1" | "moderacao" */
+  /** "football-data" | "wikidata-nivel1" | "wikidata-estadios" | "api-football-2024" | "moderacao" */
   source: text("source"),
   /** Código da competição na football-data (BSA, PL…), quando a liga vem de lá. */
   competitionCode: text("competition_code"),

@@ -335,7 +335,9 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
               </View>
             ))}
             <Text style={styles.small}>
-              Fonte: {data.league.source === "football-data" ? "football-data.org" : "Wikidata"}. Acessos e rebaixamentos entram na atualização diária.
+              {data.league.source.startsWith("api-football-")
+                ? `Fonte: API-Football, lista da temporada ${data.league.source.slice("api-football-".length)}. Pode não refletir acessos e rebaixamentos mais recentes.`
+                : `Fonte: ${data.league.source === "football-data" ? "football-data.org" : "Wikidata"}. Acessos e rebaixamentos entram na atualização diária.`}
             </Text>
           </View>
         )}

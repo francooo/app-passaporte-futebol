@@ -643,7 +643,6 @@ export function FirstDivisionList() {
         A 1ª divisão de {data.country.name} ainda não está definida no catálogo. Os estádios aparecem no mapa como pontos.
       </p>
     );
-  const source = data.league.source === "football-data" ? "football-data.org" : data.league.source === "moderacao" ? "Wikidata, revisado pela moderação" : "Wikidata";
   return (
     <section aria-labelledby="primeira-divisao" className="flex flex-col gap-2">
       <h2 id="primeira-divisao" className="titulo-display text-2xl text-estadio">
@@ -679,7 +678,17 @@ export function FirstDivisionList() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-suave">Fonte: {source}. Acessos e rebaixamentos entram na atualização diária.</p>
+      <p className="text-xs text-suave">{leagueSourceNote(data.league.source)}</p>
     </section>
   );
+}
+
+/** Origem da lista da 1ª divisão, com o aviso da temporada quando ela vem da API-Football (temporada fixa). */
+function leagueSourceNote(source: string) {
+  if (source.startsWith("api-football-")) {
+    const season = source.slice("api-football-".length);
+    return `Fonte: API-Football, lista da temporada ${season}. Pode não refletir acessos e rebaixamentos mais recentes; a moderação corrige.`;
+  }
+  const name = source === "football-data" ? "football-data.org" : source === "moderacao" ? "Wikidata, revisado pela moderação" : "Wikidata";
+  return `Fonte: ${name}. Acessos e rebaixamentos entram na atualização diária.`;
 }

@@ -370,6 +370,35 @@ export async function fetchTopLeagues(countryQid: string): Promise<WikidataLeagu
   return leaguesFrom(rows.map((r) => qid(r.l?.value)));
 }
 
+/**
+ * Ligas atuais (P118 sem data de fim) dos clubes que mandam jogos nos estádios dados (P115 do clube).
+ * Serve para achar a 1ª divisão quando o Wikidata não marca o nível da liga: é onde jogam os donos dos
+ * maiores estádios do país (ver rankLeaguesByStadiums).
+ */
+export async function fetchLeaguesOfStadiumClubs(stadiumQids: string[]): Promise<Array<{ stadium: string; league: string }>> {
+  const result: Array<{ stadium: string; league: string }> = [];
+  // Em lotes pequenos: estádios grandes dos EUA (futebol americano) estouram o tempo do SPARQL em lote único
+  for (let i = 0; i < stadiumQids.length; i += 8) result.push(...(await leaguesOfStadiumBatch(stadiumQids.slice(i, i + 8))));
+  return result;
+}
+
+async function leaguesOfStadiumBatch(stadiumQids: string[]): Promise<Array<{ stadium: string; league: string }>> {
+  const rows = await sparql(`
+    SELECT DISTINCT ?st ?l WHERE {
+      VALUES ?st { ${stadiumQids.map((q) => `wd:${q}`).join(" ")} }
+      ?c wdt:P115 ?st ; p:P118 ?s . ?s ps:P118 ?l .
+      FILTER NOT EXISTS { ?s pq:P582 [] . }
+      FILTER NOT EXISTS { ?s wikibase:rank wikibase:DeprecatedRank . }
+      ?l wdt:P31/wdt:P279* wd:${FOOTBALL_LEAGUE} .
+    }`);
+  return rows.map((r) => ({ stadium: qid(r.st?.value), league: qid(r.l?.value) })).filter((r) => r.stadium && r.league);
+}
+
+/** Rótulo das ligas, sem as femininas e as de futsal/areia. */
+export function namedLeagues(ids: string[]): Promise<WikidataLeague[]> {
+  return leaguesFrom(ids);
+}
+
 /** Rótulo das ligas e descarte das femininas e de futsal/areia (pelo nome ou pela classe P2094). */
 async function leaguesFrom(ids: string[]): Promise<WikidataLeague[]> {
   const entities = await fetchEntities(ids, "labels|claims");

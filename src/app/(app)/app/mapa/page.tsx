@@ -133,7 +133,7 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
           </>
         )}
         <p className="mt-2 text-xs text-suave">
-          Mapa: Natural Earth · Dados: Wikidata{mapData?.league?.source === "football-data" ? " e football-data.org" : ""} ·{" "}
+          Mapa: Natural Earth · Dados: Wikidata{mapData?.league?.source === "football-data" ? " e football-data.org" : mapData?.league?.source.startsWith("api-football-") ? " e API-Football" : ""} ·{" "}
           <Link href="/creditos" className="underline underline-offset-2">
             Créditos das imagens
           </Link>

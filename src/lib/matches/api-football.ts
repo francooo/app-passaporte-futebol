@@ -70,7 +70,21 @@ function fixturesOfDay(date: string) {
   return fixtures;
 }
 
+export type AfLeague = { league: { id: number; name: string; type: string }; country: { name: string; code: string | null } };
+export type AfTeamVenue = {
+  team: { id: number; name: string; code: string | null; logo: string | null; national: boolean };
+  venue: { id: number | null; name: string | null; city: string | null; capacity: number | null } | null;
+};
+
+/** Última temporada liberada no plano gratuito (a atual é bloqueada). */
+export const AF_FREE_SEASON = 2024;
+
 export const apiFootball = {
+  /** Ligas (não copas) de um país pelo código ISO alfa-2, na temporada dada. */
+  leaguesOf: (iso2: string, season = AF_FREE_SEASON) =>
+    get<AfLeague>(`/leagues?code=${encodeURIComponent(iso2)}&type=league&season=${season}`),
+  /** Times de uma liga na temporada, com o estádio (nome, cidade, capacidade). */
+  teamsOf: (leagueId: number, season = AF_FREE_SEASON) => get<AfTeamVenue>(`/teams?league=${leagueId}&season=${season}`),
   /** Times pelo nome (mínimo 3 letras, sem acentos). */
   searchTeams: (name: string) => get<{ team: AfTeam }>(`/teams?search=${encodeURIComponent(name)}`).then((r) => r.map((x) => x.team)),
   /**
