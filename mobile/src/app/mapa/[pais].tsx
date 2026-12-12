@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import type { CountryMap, FirstDivisionPin } from "@shared/api-types";
-import { centerOn, clusterPins, easeOutCubic, FOCUS_ZOOM, IDENTITY, lerpCamera, MAX_ZOOM, MIN_ZOOM, zoomIntoCluster, type Camera, type Cluster } from "@shared/map-camera";
+import { centerOn, clampCamera, clusterPins, easeOutCubic, FOCUS_ZOOM, homeCamera, lerpCamera, MAX_ZOOM, MIN_ZOOM, zoomIntoCluster, type Camera, type Cluster } from "@shared/map-camera";
 import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
 import { PhotoCreditLine } from "@/components/stadium-bits";
@@ -79,15 +79,19 @@ function BackLink() {
 function CountryMapView({ data, selected, onSelect }: { data: CountryMap; selected: string | null; onSelect: (id: string | null) => void }) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [, , VW, VH] = data.viewBox.split(" ").map(Number);
-  // Caixa do mapa no formato do país, sem passar de 58% da altura da tela
-  const boxW = Math.min(screenW - 40, (screenH * 0.58 * VW) / VH);
-  const boxH = (boxW * VH) / VW;
-  const s = boxW / VW;
+  // Caixa do mapa na largura toda da tela; o país (VW × VH) fica inteiro e centralizado nela,
+  // e os países vizinhos preenchem a sobra
+  const boxW = screenW;
+  const boxH = Math.min(screenH * 0.62, 640);
+  const s = Math.min(boxW / VW, boxH / VH); // px por unidade do mapa
+  const contentW = VW * s;
+  const contentH = VH * s;
+  const home = useMemo(() => homeCamera(boxW, boxH, contentW, contentH), [boxW, boxH, contentW, contentH]);
   const reduceMotion = useReducedMotion();
 
   const k = useSharedValue(1);
-  const tx = useSharedValue(0);
-  const ty = useSharedValue(0);
+  const tx = useSharedValue(home.tx);
+  const ty = useSharedValue(home.ty);
   const [zoom, setZoom] = useState(1);
   const [chooser, setChooser] = useState<Cluster<PxPin> | null>(null);
   const [before, setBefore] = useState<Camera | null>(null);
@@ -98,8 +102,8 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
   const camera = useCallback((): Camera => ({ k: k.value, tx: tx.value, ty: ty.value }), [k, tx, ty]);
   // Voo: um progresso 0→1 guia a câmera (centro em linha reta, zoom logarítmico); um gesto interrompe
   const progress = useSharedValue(1);
-  const from = useSharedValue<Camera>(IDENTITY);
-  const to = useSharedValue<Camera>(IDENTITY);
+  const from = useSharedValue<Camera>(home);
+  const to = useSharedValue<Camera>(home);
   useAnimatedReaction(
     () => progress.value,
     (p, prev) => {
@@ -128,11 +132,11 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
       if (!pin) return;
       setChooser(null);
       if (!before) setBefore(camera());
-      const target = centerOn(pin, Math.max(k.value, FOCUS_ZOOM), boxW, boxH);
+      const target = centerOn(pin, Math.max(k.value, FOCUS_ZOOM), boxW, boxH, contentW, contentH);
       flyTo(target);
       onSelect(id);
     },
-    [pins, before, camera, k, boxW, boxH, flyTo, onSelect],
+    [pins, before, camera, k, boxW, boxH, contentW, contentH, flyTo, onSelect],
   );
 
   const close = useCallback(() => {
@@ -151,10 +155,6 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
     return () => sub.remove();
   }, [selected, close]);
 
-  const clamp = (v: number, size: number, kk: number) => {
-    "worklet";
-    return Math.min(0, Math.max(size - size * kk, v));
-  };
   const pan = usePanGesture({
     minDistance: 6,
     onActivate: () => {
@@ -163,8 +163,9 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
     },
     onUpdate: (e) => {
       "worklet";
-      tx.value = clamp(tx.value + e.changeX, boxW, k.value);
-      ty.value = clamp(ty.value + e.changeY, boxH, k.value);
+      const c = clampCamera({ k: k.value, tx: tx.value + e.changeX, ty: ty.value + e.changeY }, boxW, boxH, contentW, contentH);
+      tx.value = c.tx;
+      ty.value = c.ty;
     },
   });
   const pinch = usePinchGesture({
@@ -176,8 +177,15 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
       "worklet";
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k.value * e.scaleChange));
       const ratio = next / k.value;
-      tx.value = clamp(e.focalX - (e.focalX - tx.value) * ratio, boxW, next);
-      ty.value = clamp(e.focalY - (e.focalY - ty.value) * ratio, boxH, next);
+      const c = clampCamera(
+        { k: next, tx: e.focalX - (e.focalX - tx.value) * ratio, ty: e.focalY - (e.focalY - ty.value) * ratio },
+        boxW,
+        boxH,
+        contentW,
+        contentH,
+      );
+      tx.value = c.tx;
+      ty.value = c.ty;
       k.value = next;
     },
     onDeactivate: () => {
@@ -199,7 +207,7 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
     if (!zoom) setChooser(c);
     else {
       setChooser(null);
-      flyTo(centerOn(zoom.center, zoom.k, boxW, boxH));
+      flyTo(centerOn(zoom.center, zoom.k, boxW, boxH, contentW, contentH));
     }
   };
 
@@ -208,7 +216,7 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
     const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, c.k * factor));
     const cx = boxW / 2;
     const cy = boxH / 2;
-    flyTo(centerOn({ x: (cx - c.tx) / c.k, y: (cy - c.ty) / c.k }, next, boxW, boxH));
+    flyTo(centerOn({ x: (cx - c.tx) / c.k, y: (cy - c.ty) / c.k }, next, boxW, boxH, contentW, contentH));
   };
 
   const rows = useMemo(
@@ -233,8 +241,15 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
         <View style={styles.mapBox}>
           <GestureDetector gesture={gestures}>
             <View style={[styles.map, { width: boxW, height: boxH }]} accessibilityLabel={`Mapa de ${data.country.name}`}>
-              <Animated.View style={[styles.layer, { width: boxW, height: boxH }, layer]}>
-                <Svg viewBox={data.viewBox} width={boxW} height={boxH}>
+              <Animated.View style={[styles.layer, { width: contentW, height: contentH }, layer]}>
+                {/* O Svg cobre a janela inteira no zoom 1 (não só o país): os vizinhos aparecem na sobra */}
+                <Svg
+                  viewBox={`${-home.tx / s} ${-home.ty / s} ${boxW / s} ${boxH / s}`}
+                  width={boxW}
+                  height={boxH}
+                  style={{ position: "absolute", left: -home.tx, top: -home.ty }}
+                >
+                  <Path d={data.neighbors} fill="#F1EEE3" stroke="#B9C6BE" strokeWidth={0.75 / (s * zoom)} />
                   <Path d={data.outline} fill={colors.estadio} stroke={colors.ingresso} strokeWidth={1 / (s * zoom)} />
                   {data.others.map((o) => (
                     <Circle key={o.id} cx={o.x} cy={o.y} r={dotR} fill={colors.marfim} stroke={colors.estadio} strokeWidth={dotR * 0.35} />
@@ -258,13 +273,13 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
                 <Pressable onPress={() => zoomBy(0.5)} accessibilityRole="button" accessibilityLabel="Afastar" style={[styles.zoomBtn, styles.zoomSep]}>
                   <Text style={styles.zoomText}>−</Text>
                 </Pressable>
-                <Pressable onPress={() => flyTo(IDENTITY)} accessibilityRole="button" accessibilityLabel="Ver o país inteiro" style={[styles.zoomBtn, styles.zoomSep]}>
+                <Pressable onPress={() => flyTo(home)} accessibilityRole="button" accessibilityLabel="Ver o país inteiro" style={[styles.zoomBtn, styles.zoomSep]}>
                   <KitIcon name="globe" size={18} />
                 </Pressable>
               </View>
             </View>
           </GestureDetector>
-          <Text style={styles.small}>Pinos: 1ª divisão (toque para ver o estádio) · Pontos: outros estádios · Mapa: Natural Earth</Text>
+          <Text style={[styles.small, styles.legend]}>Pinos: 1ª divisão (toque para ver o estádio) · Pontos: outros estádios · Mapa: Natural Earth</Text>
         </View>
 
         {chooser && (
@@ -457,8 +472,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 32 },
   subtitle: { fontSize: 24 },
   small: { fontFamily: font.sans, fontSize: 12, color: colors.suave },
-  mapBox: { alignItems: "center", gap: 8 },
-  map: { overflow: "hidden", borderRadius: radius.campo, backgroundColor: "#E4ECE6" },
+  legend: { paddingHorizontal: 20 },
+  mapBox: { alignItems: "center", gap: 8, marginHorizontal: -20 },
+  map: { overflow: "hidden", backgroundColor: "#D7E4EA" },
   layer: { position: "absolute", left: 0, top: 0, transformOrigin: "left top" },
   pinWrap: { position: "absolute", left: 0, top: 0 },
   pin: { alignItems: "center", justifyContent: "center", backgroundColor: colors.ingresso, borderWidth: 1.5, borderColor: colors.estadio, overflow: "hidden" },
