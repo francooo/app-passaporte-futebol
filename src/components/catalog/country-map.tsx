@@ -20,6 +20,7 @@ import {
   clusterPins,
   easeOutCubic,
   FOCUS_ZOOM,
+  homeCamera,
   IDENTITY,
   lerpCamera,
   MAX_ZOOM,
@@ -112,7 +113,12 @@ export function CountryMap() {
   const box = useRef<HTMLDivElement>(null);
   const [cam, setCamState] = useState<Camera>(IDENTITY);
   const camRef = useRef<Camera>(IDENTITY);
-  const [pxPerUnit, setPxPerUnit] = useState(0.6);
+  // Tamanho da caixa (px). A caixa ocupa o quadro todo; o país (W × H) fica inteiro e centralizado nela.
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const pxPerUnit = size ? Math.min(size.w / W, size.h / H) : 0.6; // px por unidade do mapa
+  // Janela visível em unidades do mapa (pode ser maior que o país: os vizinhos preenchem a sobra)
+  const VW = size ? size.w / pxPerUnit : W;
+  const VH = size ? size.h / pxPerUnit : H;
   const [chooser, setChooser] = useState<Cluster<FirstDivisionPin> | null>(null);
   const [other, setOther] = useState<CountryMapData["others"][number] | null>(null);
   const frame = useRef(0);
@@ -133,22 +139,30 @@ export function CountryMap() {
       const start = performance.now();
       const step = (now: number) => {
         const t = duration ? Math.min(1, (now - start) / duration) : 1;
-        setCam(lerpCamera(from, target, easeOutCubic(t), W, H));
+        setCam(lerpCamera(from, target, easeOutCubic(t), VW, VH));
         if (t < 1) frame.current = requestAnimationFrame(step);
       };
       frame.current = requestAnimationFrame(step);
     },
-    [setCam, W, H],
+    [setCam, VW, VH],
   );
 
   // Escala tela/mapa: o tamanho do pino é fixo em px, qualquer que seja o zoom
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setPxPerUnit(el.clientWidth / W || 0.6));
+    const observer = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!w || !h) return;
+      setSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+      // Nova janela: recentraliza/limita a câmera atual (no zoom 1, o país volta ao centro)
+      const s = Math.min(w / W, h / H);
+      setCam(clampCamera(camRef.current, w / s, h / s, W, H));
+    });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [W]);
+  }, [W, H, setCam]);
 
   // Voo até o estádio (chamado pelo provider: pino ou lista)
   useEffect(() => {
@@ -161,8 +175,8 @@ export function CountryMap() {
         setOther(null);
         // Pino no terço superior: o card ocupa a parte de baixo no celular
         const k = Math.max(camRef.current.k, FOCUS_ZOOM);
-        const target = centerOn(pin, k, W, H);
-        const lift = clampCamera({ ...target, ty: target.ty + (H * 0.5 - H * 0.32) * (window.innerWidth < 1024 ? -1 : 0) }, W, H);
+        const target = centerOn(pin, k, VW, VH, W, H);
+        const lift = clampCamera({ ...target, ty: target.ty + (VH * 0.5 - VH * 0.32) * (window.innerWidth < 1024 ? -1 : 0) }, VW, VH, W, H);
         animateTo(lift);
         if (window.innerWidth < 1024) box.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
       },
@@ -174,7 +188,7 @@ export function CountryMap() {
     return () => {
       apiRef.current = null;
     };
-  }, [apiRef, animateTo, data.firstDivision, W, H]);
+  }, [apiRef, animateTo, data.firstDivision, W, H, VW, VH]);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -186,16 +200,16 @@ export function CountryMap() {
       e.preventDefault();
       cancelAnimationFrame(frame.current);
       const rect = el.getBoundingClientRect();
-      const s = rect.width / W;
-      setCam(zoomAround(camRef.current, Math.exp(-e.deltaY * 0.0022), (e.clientX - rect.left) / s, (e.clientY - rect.top) / s, W, H));
+      const s = rect.width / VW;
+      setCam(zoomAround(camRef.current, Math.exp(-e.deltaY * 0.0022), (e.clientX - rect.left) / s, (e.clientY - rect.top) / s, VW, VH, W, H));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [W, H, setCam]);
+  }, [W, H, VW, VH, setCam]);
 
   const toMap = (clientX: number, clientY: number) => {
     const rect = box.current!.getBoundingClientRect();
-    const s = rect.width / W;
+    const s = rect.width / VW;
     return { x: (clientX - rect.left) / s, y: (clientY - rect.top) / s };
   };
 
@@ -218,13 +232,13 @@ export function CountryMap() {
         const factor = Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, Math.hypot(pa.x - pb.x, pa.y - pb.y));
         const mid = toMap((a.x + b.x) / 2, (a.y + b.y) / 2);
         const prevMid = toMap((pa.x + pb.x) / 2, (pa.y + pb.y) / 2);
-        const zoomed = zoomAround(camRef.current, factor, prevMid.x, prevMid.y, W, H);
-        setCam(clampCamera({ ...zoomed, tx: zoomed.tx + mid.x - prevMid.x, ty: zoomed.ty + mid.y - prevMid.y }, W, H));
+        const zoomed = zoomAround(camRef.current, factor, prevMid.x, prevMid.y, VW, VH, W, H);
+        setCam(clampCamera({ ...zoomed, tx: zoomed.tx + mid.x - prevMid.x, ty: zoomed.ty + mid.y - prevMid.y }, VW, VH, W, H));
       } else {
         const now = toMap(ev.clientX, ev.clientY);
         const was = toMap(prev.x, prev.y);
         const c = camRef.current;
-        setCam(clampCamera({ ...c, tx: c.tx + now.x - was.x, ty: c.ty + now.y - was.y }, W, H));
+        setCam(clampCamera({ ...c, tx: c.tx + now.x - was.x, ty: c.ty + now.y - was.y }, VW, VH, W, H));
       }
       pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     };
@@ -240,7 +254,7 @@ export function CountryMap() {
     window.addEventListener("pointercancel", onUp);
   };
 
-  const zoomBy = (factor: number) => animateTo(zoomAround(camRef.current, factor, W / 2, H / 2, W, H), 300);
+  const zoomBy = (factor: number) => animateTo(zoomAround(camRef.current, factor, VW / 2, VH / 2, VW, VH, W, H), 300);
 
   // Pinos que se sobrepõem na escala atual viram bolhas; o estádio aberto nunca entra em bolha
   const pinUnits = PIN_RADIUS / pxPerUnit; // raio do pino em unidades do viewBox (fixo na tela)
@@ -257,9 +271,9 @@ export function CountryMap() {
   const openCluster = (c: Cluster<FirstDivisionPin>) => {
     if (dragged.current) return;
     setOther(null);
-    const zoom = zoomIntoCluster(c.items, pinUnits * 2, cam.k, W, H);
+    const zoom = zoomIntoCluster(c.items, pinUnits * 2, cam.k, VW, VH);
     if (!zoom) setChooser(c);
-    else animateTo(centerOn(zoom.center, zoom.k, W, H));
+    else animateTo(centerOn(zoom.center, zoom.k, VW, VH, W, H));
   };
 
   const activate = (e: ReactKeyboardEvent, action: () => void) => {
@@ -275,12 +289,11 @@ export function CountryMap() {
     <div className="flex flex-col gap-2">
       <div
         ref={box}
-        className="relative mx-auto touch-none select-none overflow-hidden rounded-xl bg-[#e4ece6] motion-safe:animate-[mapa-entrada_.6s_ease-out_both]"
-        style={{ width: `min(100%, calc(74vh * ${W / H}))`, aspectRatio: `${W} / ${H}` }}
+        className="relative h-[62vh] min-h-[420px] w-full touch-none select-none overflow-hidden rounded-xl bg-[#d7e4ea] motion-safe:animate-[mapa-entrada_.6s_ease-out_both] lg:h-[min(72vh,720px)]"
         onPointerDown={onPointerDown}
         onDoubleClick={(e) => {
           const p = toMap(e.clientX, e.clientY);
-          animateTo(zoomAround(camRef.current, 2, p.x, p.y, W, H), 300);
+          animateTo(zoomAround(camRef.current, 2, p.x, p.y, VW, VH, W, H), 300);
         }}
         onClick={() => {
           if (dragged.current) return;
@@ -288,20 +301,21 @@ export function CountryMap() {
           setOther(null);
         }}
       >
-        <svg viewBox={data.viewBox} className="block size-full cursor-grab active:cursor-grabbing" role="group" aria-label={`Mapa de ${data.country.name}`}>
+        <svg viewBox={`0 0 ${VW} ${VH}`} className="block size-full cursor-grab active:cursor-grabbing" role="group" aria-label={`Mapa de ${data.country.name}`}>
           <defs>
             <clipPath id="mapa-pino-clip" clipPathUnits="objectBoundingBox">
               <circle cx="0.5" cy="0.5" r="0.5" />
             </clipPath>
           </defs>
           <g transform={`translate(${cam.tx} ${cam.ty}) scale(${cam.k})`}>
+            <path d={data.neighbors} fill="#f1eee3" stroke="#b9c6be" strokeWidth={0.75} vectorEffect="non-scaling-stroke" aria-hidden />
             <path d={data.outline} className="fill-estadio stroke-ingresso" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           </g>
 
           {/* Outras divisões: ponto simples, sem miniatura e sem zoom */}
           {data.others.map((o) => {
             const p = screen(o);
-            if (p.x < -10 || p.y < -10 || p.x > W + 10 || p.y > H + 10) return null;
+            if (p.x < -10 || p.y < -10 || p.x > VW + 10 || p.y > VH + 10) return null;
             return (
               <g
                 key={o.id}
@@ -326,7 +340,7 @@ export function CountryMap() {
 
           {clusters.map((c, i) => {
             const p = screen(c);
-            if (p.x < -pinUnits * 2 || p.y < -pinUnits * 2 || p.x > W + pinUnits * 2 || p.y > H + pinUnits * 2) return null;
+            if (p.x < -pinUnits * 2 || p.y < -pinUnits * 2 || p.x > VW + pinUnits * 2 || p.y > VH + pinUnits * 2) return null;
             if (c.items.length === 1) return <Pin key={c.items[0].stadium.id} pin={c.items[0]} x={p.x} y={p.y} r={pinUnits} index={i} onOpen={() => !dragged.current && select(c.items[0].stadium.id)} />;
             const names = c.items.map((it) => it.clubs.map((cl) => cl.shortName ?? cl.name).join(" / ")).join(", ");
             return (
@@ -367,7 +381,7 @@ export function CountryMap() {
           <button type="button" onClick={() => zoomBy(0.5)} disabled={cam.k <= 1} aria-label="Afastar" className="grid size-10 place-items-center border-t border-estadio/30 font-display text-2xl font-bold text-estadio hover:bg-partida disabled:opacity-40">
             −
           </button>
-          <button type="button" onClick={() => animateTo(IDENTITY)} disabled={cam.k <= 1} aria-label="Ver o país inteiro" className="grid size-10 place-items-center border-t border-estadio/30 text-estadio hover:bg-partida disabled:opacity-40">
+          <button type="button" onClick={() => animateTo(homeCamera(VW, VH, W, H))} disabled={cam.k <= 1} aria-label="Ver o país inteiro" className="grid size-10 place-items-center border-t border-estadio/30 text-estadio hover:bg-partida disabled:opacity-40">
             <KitIcon name="globe" size={20} />
           </button>
         </div>
