@@ -12,9 +12,10 @@ const BASE = "https://v3.football.api-sports.io";
 const MIN_INTERVAL_MS = 6_500;
 const DAILY_BUDGET = 90;
 
-export type AfTeam = { id: number; name: string; country?: string | null };
+export type AfTeam = { id: number; name: string; country?: string | null; logo?: string | null };
 export type AfFixture = {
-  fixture: { id: number; date: string; status: { short: string } };
+  fixture: { id: number; date: string; status: { short: string }; venue?: { id: number | null; name: string | null; city: string | null } };
+  league: { id: number; name: string; country: string | null; logo?: string | null; season?: number };
   teams: { home: AfTeam; away: AfTeam };
   /** Gols com prorrogação, sem a disputa de pênaltis (placar oficial). */
   goals: { home: number | null; away: number | null };
@@ -80,6 +81,8 @@ export type AfTeamVenue = {
 export const AF_FREE_SEASON = 2024;
 
 export const apiFootball = {
+  /** Todos os jogos do dia ("AAAA-MM-DD", UTC; plano gratuito: ontem, hoje ou amanhã). 1 requisição, guardada por 10 min. */
+  dayFixtures: (date: string) => fixturesOfDay(date),
   /** Ligas (não copas) de um país pelo código ISO alfa-2, na temporada dada. */
   leaguesOf: (iso2: string, season = AF_FREE_SEASON) =>
     get<AfLeague>(`/leagues?code=${encodeURIComponent(iso2)}&type=league&season=${season}`),
