@@ -54,6 +54,15 @@ describe("findTeamStadium", () => {
     expect(isSecondaryTeam("Club Atlético Boca Juniors")).toBe(false);
   });
 
+  it("time que mudou de estádio: usa o atual mesmo com o provedor informando o antigo", () => {
+    const comNovo = [
+      ...stadiums,
+      { id: "goo", name: "Goodison Park", country: "GBR", capacity: 40157, clubs: ["Everton Football Club"] },
+      { id: "hd", name: "Everton Stadium", country: "GBR", capacity: 52769, clubs: [] },
+    ];
+    expect(findTeamStadium({ name: "Everton FC", shortName: "Everton", venue: "Goodison Park", country: "GBR" }, comNovo)).toBe("hd");
+  });
+
   it("respeita o país e não liga quando não há candidato", () => {
     expect(findTeamStadium({ name: "Manchester United FC", shortName: "Man United", venue: "Old Trafford", country: "GBR" }, stadiums)).toBe("old");
     expect(findTeamStadium({ name: "Clube Desconhecido", shortName: null, venue: null, country: "BRA" }, stadiums)).toBeNull();

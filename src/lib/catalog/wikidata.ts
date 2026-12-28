@@ -138,7 +138,9 @@ const subclassesOf = async (...roots: string[]) =>
 async function classes(): Promise<Classes> {
   if (classesCache) return classesCache;
   const football = await subclassesOf("Q1154710"); // estádio de futebol
-  const generic = (await subclassesOf("Q483110")).filter((id) => !football.includes(id)); // estádio
+  // estádio + estádio multiuso (Q1049757 não fica abaixo de "estádio" no Wikidata: Stadium of Light, Hill Dickinson…);
+  // os genéricos só entram com esporte = futebol (P641)
+  const generic = (await subclassesOf("Q483110", "Q1049757")).filter((id) => !football.includes(id));
   const stadiumTypes = new Set([...football, ...generic]);
   // arena / ginásio / complexo poliesportivo (sem os tipos de estádio, que já entram acima)
   // "Arena multiúso" fica abaixo de "ginásio" no Wikidata: ginásio de verdade é o que não é também arena

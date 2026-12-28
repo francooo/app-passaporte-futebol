@@ -52,6 +52,15 @@ export function isSecondaryTeam(club: string) {
 export type CatalogStadium = { id: string; name: string; country: string; capacity: number | null; clubs: string[] };
 
 /**
+ * Estádio atual de times que se mudaram e que o provedor ainda informa com o estádio antigo
+ * (nome do time normalizado → nomes possíveis do estádio no catálogo). Conferido em 2026-12-27.
+ */
+const CURRENT_VENUE: Record<string, readonly string[]> = {
+  // Saiu do Goodison Park em 2025; a football-data ainda informa o antigo. No Wikidata: "Everton Stadium"/"Hill Dickinson Stadium"
+  "everton fc": ["Hill Dickinson Stadium", "Everton Stadium"],
+};
+
+/**
  * Estádio de um time: 1) nome do estádio informado pelo provedor igual (sem acentos/prefixos) ao do catálogo;
  * 2) senão, o estádio do país cujo clube mandante (Wikidata) tem mais palavras em comum com o nome do time;
  *    no empate, o maior. Contar as palavras evita que a cidade no nome decida sozinha
@@ -64,8 +73,8 @@ export function findTeamStadium(
 ): string | null {
   const pool = team.country ? stadiums.filter((s) => s.country === team.country) : stadiums;
 
-  if (team.venue) {
-    const key = stadiumKey(team.venue);
+  for (const venue of CURRENT_VENUE[normalizeName(team.name)] ?? [team.venue]) {
+    const key = venue && stadiumKey(venue);
     const exact = key && pool.find((s) => stadiumKey(s.name) === key);
     if (exact) return exact.id;
   }
