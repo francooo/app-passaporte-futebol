@@ -254,6 +254,8 @@ export const countryLeagues = pgTable("country_leagues", {
   lastSyncedAt: timestamp("last_synced_at", { mode: "date" }),
   /** Motivo de não publicar (ex.: quantidade de clubes fora do esperado) ou erro da fonte. */
   syncError: text("sync_error"),
+  /** Última busca dos escudos que faltam na API-Football (crests.ts). */
+  crestsCheckedAt: timestamp("crests_checked_at", { mode: "date" }),
 });
 
 /** Clubes da 1ª divisão. "Atual" = visto na última publicação da liga ou incluído pela moderação. */

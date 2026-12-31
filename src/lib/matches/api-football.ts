@@ -1,4 +1,7 @@
 import "server-only";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { rateLimits } from "@/db/schema";
 import { hitRateLimit } from "@/lib/auth-core";
 
 /**
@@ -32,6 +35,13 @@ export class ApiFootballError extends Error {
 
 export function apiFootballEnabled() {
   return Boolean(process.env.API_FOOTBALL_KEY);
+}
+
+/** Requisições ainda disponíveis na janela de 24 h do teto interno (DAILY_BUDGET). */
+export async function apiFootballCallsLeft() {
+  const [row] = await db.select().from(rateLimits).where(eq(rateLimits.key, "api-football:dia")).limit(1);
+  if (!row || row.windowStart.getTime() < Date.now() - 24 * 60 * 60 * 1000) return DAILY_BUDGET;
+  return Math.max(0, DAILY_BUDGET - row.count);
 }
 
 let lastCall = 0;
@@ -86,6 +96,8 @@ export const apiFootball = {
   /** Ligas (não copas) de um país pelo código ISO alfa-2, na temporada dada. */
   leaguesOf: (iso2: string, season = AF_FREE_SEASON) =>
     get<AfLeague>(`/leagues?code=${encodeURIComponent(iso2)}&type=league&season=${season}`),
+  /** Todas as ligas (não copas) do mundo na temporada dada, numa requisição só. */
+  allLeagues: (season = AF_FREE_SEASON) => get<AfLeague>(`/leagues?type=league&season=${season}`),
   /** Times de uma liga na temporada, com o estádio (nome, cidade, capacidade). */
   teamsOf: (leagueId: number, season = AF_FREE_SEASON) => get<AfTeamVenue>(`/teams?league=${leagueId}&season=${season}`),
   /** Times pelo nome (mínimo 3 letras, sem acentos). */

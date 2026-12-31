@@ -78,6 +78,13 @@
       "when": 1797005527753,
       "tag": "0010_primeira_divisao",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798746203021,
+      "tag": "0011_escudos_api_football",
+      "breakpoints": true
     }
   ]
 }

@@ -279,10 +279,10 @@ export async function syncLeague(iso3: string): Promise<LeagueSyncResult> {
             teamId: c.teamId,
             name: c.name,
             shortName: c.shortName,
-            crestUrl: c.crest?.url ?? null,
-            crestAuthor: c.crest?.author ?? null,
-            crestLicense: c.crest?.license ?? null,
-            crestPageUrl: c.crest?.pageUrl ?? null,
+            // Sem escudo nesta fonte: mantém o que já havia (ex.: logo da API-Football, crests.ts)
+            ...(c.crest
+              ? { crestUrl: c.crest.url, crestAuthor: c.crest.author, crestLicense: c.crest.license, crestPageUrl: c.crest.pageUrl }
+              : {}),
             // EstÃ¡dio corrigido pela moderaÃ§Ã£o nÃ£o Ã© trocado
             stadiumId: sql`case when ${leagueClubs.stadiumLocked} then ${leagueClubs.stadiumId} else ${c.stadiumId} end`,
             lastSeenAt: now,

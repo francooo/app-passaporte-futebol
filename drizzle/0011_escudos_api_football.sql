@@ -1,0 +1,1 @@
+ALTER TABLE "country_leagues" ADD COLUMN "crests_checked_at" timestamp;
