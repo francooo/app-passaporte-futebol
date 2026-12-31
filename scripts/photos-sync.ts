@@ -12,7 +12,7 @@ const countries = args.filter((a) => /^[A-Z]{3}$/.test(a));
 
 async function main() {
   const r = await fillStadiumPhotos({ limit, countries });
-  console.log(`${r.checked} estádios revistos · ${r.fromWikipedia} fotos da Wikipédia · ${r.fromCategory} da categoria do Commons · ${r.failures} falhas`);
+  console.log(`${r.checked} estádios revistos · ${r.fromWikipedia} fotos da Wikipédia · ${r.fromCategory} sugestões da categoria do Commons (moderação) · ${r.failures} falhas`);
 }
 
 main().then(

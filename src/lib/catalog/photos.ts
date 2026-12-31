@@ -10,7 +10,8 @@ import { fetchMediaLinks, USER_AGENT } from "./wikidata";
  * (fetchPhotoCredits), como as do P18:
  *   1) a imagem principal do artigo do estádio na Wikipédia (en, pt, es, de, fr, it, depois outras línguas),
  *      quando o arquivo está no Commons (imagens locais "fair use" da Wikipédia ficam de fora);
- *   2) senão, um arquivo da categoria do estádio no Commons (P373).
+ *   2) senão, um arquivo da categoria do estádio no Commons (P373), guardado só como sugestão para a
+ *      moderação: a categoria mistura jogadores, protestos e outros esportes.
  * Estádios da 1ª divisão primeiro, depois os maiores. Cada estádio é revisto no máximo a cada RECHECK_DAYS.
  */
 
@@ -100,6 +101,23 @@ async function savePhoto(id: string, photo: PhotoCredit, source: string) {
     .where(and(eq(stadiums.id, id), isNull(stadiums.photoUrl)));
 }
 
+/** Foto candidata guardada para a moderação aprovar (photoSource "sugestao-categoria", sem photoUrl). */
+async function saveSuggestion(id: string, photo: PhotoCredit) {
+  await db
+    .update(stadiums)
+    .set({
+      photoAuthor: photo.author,
+      photoLicense: photo.license,
+      photoLicenseUrl: photo.licenseUrl,
+      photoPageUrl: photo.pageUrl,
+      photoSource: SUGGESTION,
+      photoCheckedAt: new Date(),
+    })
+    .where(and(eq(stadiums.id, id), isNull(stadiums.photoUrl)));
+}
+
+export const SUGGESTION = "sugestao-categoria";
+
 export async function fillStadiumPhotos(opts: { limit: number; deadline?: number; countries?: string[] }): Promise<PhotoFillResult> {
   const result: PhotoFillResult = { checked: 0, fromWikipedia: 0, fromCategory: 0, failures: 0 };
   const targets = await stadiumsWithoutPhoto(opts.limit, opts.countries);
@@ -155,11 +173,13 @@ export async function fillStadiumPhotos(opts: { limit: number; deadline?: number
         }
         await sleep(PAUSE_MS);
       }
+      // A categoria mistura de tudo (jogadores, protestos, outros esportes): vira só sugestão para a moderação,
+      // sem aparecer no app (photoUrl continua vazio)
       const categoryCredits = await fetchPhotoCredits([...picked.values()]);
       for (const [id, file] of picked) {
         const photo = categoryCredits.get(file);
         if (photo) {
-          await savePhoto(id, photo, "commons-categoria");
+          await saveSuggestion(id, photo);
           result.fromCategory++;
         }
       }
