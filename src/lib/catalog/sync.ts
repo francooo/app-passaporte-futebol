@@ -73,7 +73,8 @@ export async function syncCountry(iso3: string) {
       await db
         .insert(stadiums)
         .values({ ...values, wikidataId: s.wikidataId })
-        .onConflictDoUpdate({ target: stadiums.wikidataId, set: values });
+        // Sem P18: mantém a foto achada por photos.ts (Wikipédia/Commons) em vez de apagar
+        .onConflictDoUpdate({ target: stadiums.wikidataId, set: photo ? { ...values, photoSource: null } : withoutPhoto(values) });
     }
 
     // Importados antes com outra regra e agora fora (arena só de hóquei, casa de shows…): sem esporte, saem dos filtros
@@ -110,4 +111,11 @@ export async function countriesDueForSync(limit: number) {
     .from(countries)
     .orderBy(sql`${countries.lastSyncedAt} asc nulls first`, asc(countries.iso3))
     .limit(limit);
+}
+
+/** Campos do upsert sem os da foto. */
+function withoutPhoto<T extends { photoUrl: unknown; photoAuthor: unknown; photoLicense: unknown; photoLicenseUrl: unknown; photoPageUrl: unknown }>(v: T) {
+  const { photoUrl, photoAuthor, photoLicense, photoLicenseUrl, photoPageUrl, ...rest } = v;
+  void [photoUrl, photoAuthor, photoLicense, photoLicenseUrl, photoPageUrl];
+  return rest;
 }

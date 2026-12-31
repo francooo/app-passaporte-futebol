@@ -460,3 +460,26 @@ export async function fetchLeagueClubs(leagueQid: string): Promise<RawClub[]> {
     logoFile: firstValue<string>(e, "P154") ?? null,
   }));
 }
+
+// ── Links para fotos (artigos da Wikipédia e categoria do Commons) ───────────
+
+export type MediaLinks = { qid: string; commonsCategory: string | null; articles: Array<{ site: string; title: string }> };
+
+/** Categoria do Commons (P373) e artigos da Wikipédia (sitelinks) de cada item. */
+export async function fetchMediaLinks(qids: string[]): Promise<MediaLinks[]> {
+  const result: MediaLinks[] = [];
+  const unique = [...new Set(qids)].filter((id) => /^Q\d+$/.test(id));
+  for (let i = 0; i < unique.length; i += BATCH) {
+    const params = new URLSearchParams({ action: "wbgetentities", format: "json", ids: unique.slice(i, i + BATCH).join("|"), props: "claims|sitelinks" });
+    for (const [id, entity] of Object.entries(await entitiesBatch(params))) {
+      if ("missing" in entity) continue;
+      const links = (entity as Entity & { sitelinks?: Record<string, { site: string; title: string }> }).sitelinks ?? {};
+      result.push({
+        qid: id,
+        commonsCategory: firstValue<string>(entity, "P373") ?? null,
+        articles: Object.values(links).map((l) => ({ site: l.site, title: l.title })),
+      });
+    }
+  }
+  return result;
+}

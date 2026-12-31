@@ -181,6 +181,10 @@ export const stadiums = pgTable(
     photoLicense: text("photo_license"),
     photoLicenseUrl: text("photo_license_url"),
     photoPageUrl: text("photo_page_url"),
+    /** Origem da foto: null = P18 do Wikidata; "wikipedia" (imagem do artigo) | "commons-categoria" (photos.ts). */
+    photoSource: text("photo_source"),
+    /** Última busca de foto fora do P18 (photos.ts), para não repetir todo dia. */
+    photoCheckedAt: timestamp("photo_checked_at", { mode: "date" }),
     wikidataId: text("wikidata_id").unique(),
     source: text("source"),
     sourceUpdatedAt: date("source_updated_at", { mode: "date" }),

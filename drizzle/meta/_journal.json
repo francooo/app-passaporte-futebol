@@ -85,6 +85,13 @@
       "when": 1798746203021,
       "tag": "0011_escudos_api_football",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798750144804,
+      "tag": "0012_fotos_wikipedia_commons",
+      "breakpoints": true
     }
   ]
 }

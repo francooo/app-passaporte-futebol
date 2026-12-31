@@ -14,6 +14,7 @@
     "catalog:sync": "tsx --conditions=react-server --env-file=.env.local scripts/catalog-sync.ts",
     "leagues:sync": "tsx --conditions=react-server --env-file=.env.local scripts/leagues-sync.ts",
     "crests:sync": "tsx --conditions=react-server --env-file=.env.local scripts/crests-sync.ts",
+    "photos:sync": "tsx --conditions=react-server --env-file=.env.local scripts/photos-sync.ts",
     "gen:world-map": "tsx scripts/gen-world-map.ts",
     "gen:country-shapes": "tsx scripts/gen-country-shapes.ts",
     "matches:sync": "tsx --conditions=react-server --env-file=.env.local scripts/matches-sync.ts",
