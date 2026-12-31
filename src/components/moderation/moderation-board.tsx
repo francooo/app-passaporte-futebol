@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModerationQueue, PendingTeam, PendingVenue } from "@shared/api-types";
 import { LeaguesPanel } from "./leagues-panel";
 import { ReportCard } from "./report-card";
+import { SuggestionsPanel } from "./suggestions-panel";
 import { SPORT_INFO, SPORTS, type Sport, type VenueType } from "@shared/sports";
 import { Button } from "@/components/ui/button";
 import { KitIcon } from "@/components/ui/kit-icon";
@@ -21,7 +22,7 @@ const chip = "flex min-h-10 cursor-pointer items-center gap-2 rounded-full borde
 
 /** Fila da moderação: abas Locais | Times | Denúncias, um cartão por item. */
 export function ModerationBoard({ queue }: { queue: ModerationQueue }) {
-  const [tab, setTab] = useState<"locais" | "times" | "denuncias" | "ligas">(
+  const [tab, setTab] = useState<"locais" | "times" | "denuncias" | "ligas" | "sugestoes">(
     queue.venues.length ? "locais" : queue.teams.length ? "times" : queue.reports.length ? "denuncias" : "locais",
   );
   const [notice, setNotice] = useState<string | null>(null);
@@ -30,6 +31,7 @@ export function ModerationBoard({ queue }: { queue: ModerationQueue }) {
     { value: "times" as const, label: "Times", count: queue.teams.length },
     { value: "denuncias" as const, label: "Denúncias", count: queue.reports.length },
     { value: "ligas" as const, label: "Ligas", count: null },
+    { value: "sugestoes" as const, label: "Sugestões", count: null },
   ];
   return (
     <div className="flex flex-col gap-5">
@@ -52,7 +54,9 @@ export function ModerationBoard({ queue }: { queue: ModerationQueue }) {
         ))}
       </div>
       <div aria-live="polite">{notice && <p className="rounded-xl bg-partida px-4 py-2 text-tinta">{notice}</p>}</div>
-      {tab === "ligas" ? (
+      {tab === "sugestoes" ? (
+        <SuggestionsPanel onDone={setNotice} />
+      ) : tab === "ligas" ? (
         <LeaguesPanel onDone={setNotice} />
       ) : tab === "denuncias" ? (
         queue.reports.length ? (

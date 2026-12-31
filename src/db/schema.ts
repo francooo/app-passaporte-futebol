@@ -181,7 +181,7 @@ export const stadiums = pgTable(
     photoLicense: text("photo_license"),
     photoLicenseUrl: text("photo_license_url"),
     photoPageUrl: text("photo_page_url"),
-    /** Origem da foto: null = P18 do Wikidata; "wikipedia" (imagem do artigo) | "sugestao-categoria" (candidata do Commons, sem photoUrl, aguarda moderação). */
+    /** Origem da foto: null = P18 do Wikidata; "wikipedia" (imagem do artigo) | "moderacao" (sugestão aprovada, suggestions.ts). */
     photoSource: text("photo_source"),
     /** Última busca de foto fora do P18 (photos.ts), para não repetir todo dia. */
     photoCheckedAt: timestamp("photo_checked_at", { mode: "date" }),
@@ -289,6 +289,53 @@ export const leagueClubs = pgTable(
   },
   (t) => [uniqueIndex("league_clubs_key_idx").on(t.country, t.clubKey), index("league_clubs_stadium_idx").on(t.stadiumId)],
 );
+
+// ── Sugestões para o catálogo (Firecrawl, categoria do Commons) ────────────
+
+/**
+ * Valor proposto para um campo do catálogo, com a fonte. Nada vai para o app sem a moderação aprovar.
+ * Imagem sem licença livre conferida (licensed = false) não pode ser aprovada.
+ */
+export const catalogSuggestions = pgTable(
+  "catalog_suggestions",
+  {
+    id: id(),
+    /** "stadium" (stadiums.id) | "club" (league_clubs.id) */
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull(),
+    /** "photo" | "crest" | "capacity" | "openedOn" | "address" | "website" */
+    field: text("field").notNull(),
+    /** URL da imagem, número ou texto. */
+    value: text("value").notNull(),
+    author: text("author"),
+    license: text("license"),
+    licenseUrl: text("license_url"),
+    /** Licença livre conferida (Commons, Flickr CC). Imagem sem isso fica só como referência. */
+    licensed: boolean("licensed").notNull().default(false),
+    /** Página onde o valor foi encontrado. */
+    sourceUrl: text("source_url"),
+    /** "commons-categoria" | "firecrawl" */
+    origin: text("origin").notNull(),
+    /** "pendente" | "aprovada" | "rejeitada" */
+    status: text("status").notNull().default("pendente"),
+    decidedBy: text("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { mode: "date" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("catalog_suggestions_value_idx").on(t.targetKind, t.targetId, t.field, t.value),
+    index("catalog_suggestions_status_idx").on(t.status, t.createdAt),
+  ],
+);
+
+/** Cópia das imagens aprovadas de sites de terceiros (escudos), para não depender do site de origem. */
+export const catalogImages = pgTable("catalog_images", {
+  id: id(),
+  data: bytea("data").notNull(),
+  mime: text("mime").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  createdAt: createdAt(),
+});
 
 /** Partidas importadas (só leitura): base da tela "Encontre a partida". */
 export const matches = pgTable(

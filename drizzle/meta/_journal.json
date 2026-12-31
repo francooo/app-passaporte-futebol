@@ -92,6 +92,13 @@
       "when": 1798750144804,
       "tag": "0012_fotos_wikipedia_commons",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798752077385,
+      "tag": "0013_sugestoes_catalogo",
+      "breakpoints": true
     }
   ]
 }

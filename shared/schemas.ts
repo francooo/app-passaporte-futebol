@@ -254,3 +254,9 @@ export const moderationLeagueSchema = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["excluir", "incluir", "restaurar"]), clubId }),
   z.object({ action: z.literal("estadio"), clubId, stadiumId: z.string().min(1).max(64).nullable() }),
 ]);
+
+/** Moderação das sugestões do catálogo (aprovar ou rejeitar em lote). */
+export const moderationSuggestionSchema = z.object({
+  action: z.enum(["aprovar", "rejeitar"]),
+  ids: z.array(z.string().min(1).max(64)).min(1).max(100),
+});

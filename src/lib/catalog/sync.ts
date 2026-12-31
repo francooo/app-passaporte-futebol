@@ -73,8 +73,7 @@ export async function syncCountry(iso3: string) {
       await db
         .insert(stadiums)
         .values({ ...values, wikidataId: s.wikidataId })
-        // Sem P18: mantém a foto achada por photos.ts (Wikipédia/Commons) em vez de apagar
-        .onConflictDoUpdate({ target: stadiums.wikidataId, set: photo ? { ...values, photoSource: null } : withoutPhoto(values) });
+        .onConflictDoUpdate({ target: stadiums.wikidataId, set: updateSet(values, Boolean(photo)) });
     }
 
     // Importados antes com outra regra e agora fora (arena só de hóquei, casa de shows…): sem esporte, saem dos filtros
@@ -111,6 +110,18 @@ export async function countriesDueForSync(limit: number) {
     .from(countries)
     .orderBy(sql`${countries.lastSyncedAt} asc nulls first`, asc(countries.iso3))
     .limit(limit);
+}
+
+/**
+ * Campos do upsert de um estádio que já existe. O que o Wikidata não traz não apaga o que já havia:
+ * sem P18, fica a foto achada por photos.ts ou aprovada pela moderação; sem data de inauguração ou site,
+ * fica o valor aprovado pela moderação (suggestions.ts).
+ */
+function updateSet<T extends Parameters<typeof withoutPhoto>[0] & { openedOn: Date | null; website: string | null }>(values: T, hasPhoto: boolean) {
+  const base: Record<string, unknown> = hasPhoto ? { ...values, photoSource: null } : { ...withoutPhoto(values) };
+  if (values.openedOn == null) delete base.openedOn;
+  if (values.website == null) delete base.website;
+  return base as Partial<T>;
 }
 
 /** Campos do upsert sem os da foto. */

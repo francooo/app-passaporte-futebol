@@ -407,3 +407,26 @@ export type LeagueDetail = {
 };
 
 export type LeagueSuggestion = { qid: string; name: string; members: number };
+
+// ── Sugestões para o catálogo (moderação) ────────────────────────────────────
+
+export type SuggestionField = "photo" | "crest" | "capacity" | "openedOn" | "address" | "website";
+
+export type CatalogSuggestionRow = {
+  id: string;
+  targetKind: "stadium" | "club";
+  targetId: string;
+  targetName: string;
+  country: string;
+  field: SuggestionField;
+  value: string;
+  /** Valor atual no catálogo (URL da imagem, número ou texto), para comparar. */
+  current: string | null;
+  author: string | null;
+  license: string | null;
+  /** Licença livre conferida. Imagem sem isso não pode ser aprovada. */
+  licensed: boolean;
+  sourceUrl: string | null;
+  origin: string;
+  createdAt: string;
+};

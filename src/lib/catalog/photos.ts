@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "dri
 import { db } from "@/db";
 import { leagueClubs, stadiums } from "@/db/schema";
 import { fetchPhotoCredits, type PhotoCredit } from "./commons";
+import { addSuggestions } from "./suggestions";
 import { isPhotoCandidate, orderArticles, pickCategoryFile, wikiHost } from "./photo-pick";
 import { fetchMediaLinks, USER_AGENT } from "./wikidata";
 
@@ -101,23 +102,6 @@ async function savePhoto(id: string, photo: PhotoCredit, source: string) {
     .where(and(eq(stadiums.id, id), isNull(stadiums.photoUrl)));
 }
 
-/** Foto candidata guardada para a moderação aprovar (photoSource "sugestao-categoria", sem photoUrl). */
-async function saveSuggestion(id: string, photo: PhotoCredit) {
-  await db
-    .update(stadiums)
-    .set({
-      photoAuthor: photo.author,
-      photoLicense: photo.license,
-      photoLicenseUrl: photo.licenseUrl,
-      photoPageUrl: photo.pageUrl,
-      photoSource: SUGGESTION,
-      photoCheckedAt: new Date(),
-    })
-    .where(and(eq(stadiums.id, id), isNull(stadiums.photoUrl)));
-}
-
-export const SUGGESTION = "sugestao-categoria";
-
 export async function fillStadiumPhotos(opts: { limit: number; deadline?: number; countries?: string[] }): Promise<PhotoFillResult> {
   const result: PhotoFillResult = { checked: 0, fromWikipedia: 0, fromCategory: 0, failures: 0 };
   const targets = await stadiumsWithoutPhoto(opts.limit, opts.countries);
@@ -173,13 +157,15 @@ export async function fillStadiumPhotos(opts: { limit: number; deadline?: number
         }
         await sleep(PAUSE_MS);
       }
-      // A categoria mistura de tudo (jogadores, protestos, outros esportes): vira só sugestão para a moderação,
-      // sem aparecer no app (photoUrl continua vazio)
+      // A categoria mistura de tudo (jogadores, protestos, outros esportes): vira só sugestão na fila da moderação
+      // (catalog_suggestions), sem aparecer no app
       const categoryCredits = await fetchPhotoCredits([...picked.values()]);
       for (const [id, file] of picked) {
         const photo = categoryCredits.get(file);
         if (photo) {
-          await saveSuggestion(id, photo);
+          await addSuggestions([
+            { targetKind: "stadium", targetId: id, field: "photo", value: photo.url, author: photo.author, license: photo.license, licenseUrl: photo.licenseUrl, licensed: true, sourceUrl: photo.pageUrl, origin: "commons-categoria" },
+          ]);
           result.fromCategory++;
         }
       }
