@@ -20,6 +20,7 @@ const SOURCE: Record<string, string> = {
   "api-football": "Resultado: API-Football",
   "api-basketball": "Resultado: API-Sports (basquete)",
   "api-volleyball": "Resultado: API-Sports (vôlei)",
+  espn: "Resultado: ESPN",
   manual: "Resultado informado por você",
 };
 

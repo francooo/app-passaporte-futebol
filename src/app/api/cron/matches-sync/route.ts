@@ -4,6 +4,7 @@ import { competitionsDueForSync, syncCompetition, syncUpcoming } from "@/lib/mat
 import { apiFootballEnabled } from "@/lib/matches/api-football";
 import { apiSportsEnabled } from "@/lib/matches/api-sports";
 import { syncApiFootballBrazil } from "@/lib/matches/sync-api-football";
+import { syncEspnBrazil } from "@/lib/matches/sync-espn";
 import { syncApiSports } from "@/lib/matches/sync-api-sports";
 import { resolvePendingResults } from "@/lib/results/resolve";
 
@@ -19,8 +20,10 @@ const RESULTS_PER_RUN = 10;
 /**
  * Job diário (vercel.json). A Vercel chama com "Authorization: Bearer $CRON_SECRET".
  * 0. NBB e Superliga (API-Sports): jogos de ontem, hoje e amanhã (6 chamadas, ~40 s).
- * 0b. Futebol brasileiro fora da football-data (estaduais, Série B, Copa do Brasil…), API-Football:
- *     ontem, hoje e amanhã (3 chamadas, ~20 s). O plano gratuito não libera datas mais distantes.
+ * 0b. Estaduais (Gaúcho, Paulista, Carioca, Mineiro), Série B e Copa do Brasil pela API pública da ESPN:
+ *     últimos 3 dias e próximos 30 (até 18 chamadas, sem chave, poucos segundos).
+ * 0c. Futebol brasileiro fora da football-data, API-Football: ontem, hoje e amanhã (3 chamadas, ~20 s). Completa
+ *     os outros estaduais e o que a ESPN não trouxe, sem duplicar.
  * 1. Próximos jogos (30 dias) de todas as competições: 1 chamada cada (~85 s), para o registro e o mapa.
  * 2. Resultado dos carimbos criados antes do fim do jogo (palpite) que ninguém abriu desde então.
  * 3. No tempo que sobra, resultados e times das competições sincronizadas há mais tempo.
@@ -39,6 +42,12 @@ export async function GET(request: Request) {
     } catch (error) {
       apiSportsSummary = (error as Error).message.slice(0, 160);
     }
+  }
+  let espnSummary: Awaited<ReturnType<typeof syncEspnBrazil>> | string;
+  try {
+    espnSummary = await syncEspnBrazil();
+  } catch (error) {
+    espnSummary = (error as Error).message.slice(0, 160);
   }
   let brazilSummary: Awaited<ReturnType<typeof syncApiFootballBrazil>> | string = "desligado";
   if (apiFootballEnabled()) {
@@ -76,5 +85,5 @@ export async function GET(request: Request) {
       done.push({ code, error: (error as Error).message.slice(0, 160) });
     }
   }
-  return NextResponse.json({ apiSports: apiSportsSummary, brasil: brazilSummary, upcoming, results, done, seconds: Math.round((Date.now() - started) / 1000) });
+  return NextResponse.json({ apiSports: apiSportsSummary, espn: espnSummary, brasil: brazilSummary, upcoming, results, done, seconds: Math.round((Date.now() - started) / 1000) });
 }

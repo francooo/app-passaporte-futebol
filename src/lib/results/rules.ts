@@ -6,8 +6,8 @@
 import { DEFAULT_SPORT, SPORT_INFO, type Sport } from "../../../shared/sports";
 
 export type Score = { home: number; away: number };
-/** api-basketball/api-volleyball: API-Sports (status já normalizado para o vocabulário do football-data). */
-export type ResultProvider = "football-data" | "api-football" | "api-basketball" | "api-volleyball";
+/** api-basketball/api-volleyball (API-Sports) e espn: status já normalizado para o vocabulário do football-data. */
+export type ResultProvider = "football-data" | "api-football" | "api-basketball" | "api-volleyball" | "espn";
 export type ResultSource = ResultProvider | "manual";
 export type PredictionOutcome = "exact" | "winner" | "miss";
 
@@ -57,12 +57,14 @@ const FINAL: Record<ResultProvider, readonly string[]> = {
   "api-football": ["FT", "AET", "PEN", "AWD", "WO"],
   "api-basketball": ["FINISHED", "AWARDED"],
   "api-volleyball": ["FINISHED", "AWARDED"],
+  espn: ["FINISHED", "AWARDED"],
 };
 const CALLED_OFF: Record<ResultProvider, readonly string[]> = {
   "football-data": ["POSTPONED", "CANCELLED", "SUSPENDED"],
   "api-football": ["PST", "CANC", "ABD", "SUSP"],
   "api-basketball": ["POSTPONED", "CANCELLED", "SUSPENDED"],
   "api-volleyball": ["POSTPONED", "CANCELLED", "SUSPENDED"],
+  espn: ["POSTPONED", "CANCELLED", "SUSPENDED"],
 };
 
 export function isFinalStatus(provider: ResultProvider, status: string) {

@@ -116,7 +116,7 @@ export type VisitSummary = {
 
 export type VisitResultState = {
   status: "pending" | "final";
-  source: "football-data" | "api-football" | "api-basketball" | "api-volleyball" | "manual" | null;
+  source: "football-data" | "api-football" | "api-basketball" | "api-volleyball" | "espn" | "manual" | null;
   /** Início + 2 h (ISO); antes disso a tela mostra "resultado por volta de…". */
   expectedEndAt: string | null;
   /** Pendente e sem busca automática possível (ou ela desistiu): pedir o resultado à mão. */

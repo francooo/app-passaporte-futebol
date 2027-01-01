@@ -7,6 +7,8 @@ import { apiSports, apiSportsEnabled } from "@/lib/matches/api-sports";
 import type { ApiSport } from "@/lib/matches/api-sports-parse";
 import { afStatusToFd } from "@/lib/matches/api-football-parse";
 import { footballData } from "@/lib/matches/football-data";
+import { espn } from "@/lib/matches/espn";
+import { espnSlugOf, parseEspnEvent } from "@/lib/matches/espn-parse";
 import { SPORT_INFO, SPORTS, type Sport } from "@shared/sports";
 import { expectedEndAt, GIVE_UP_MS, isFinalStatus, officialFdScore, RECHECK_MS, type ResultProvider, type Score } from "./rules";
 import { pickFixture, pickTeam, teamSearchTerm } from "./pick";
@@ -111,7 +113,7 @@ async function resolveFromMatch(v: Pending) {
   const [match] = await db.select().from(matches).where(eq(matches.id, v.matchId!)).limit(1);
   if (!match) return false;
   if (match.provider === "api-basketball" || match.provider === "api-volleyball") return resolveFromApiSports(v, match);
-  if (match.provider !== "football-data" && match.provider !== "api-football") return false;
+  if (match.provider !== "football-data" && match.provider !== "api-football" && match.provider !== "espn") return false;
 
   let { status, homeScore, awayScore, utcDate } = match;
   // Jogo brasileiro importado da API-Football (estaduais, Série B…): status já no vocabulário da football-data
@@ -122,6 +124,15 @@ async function resolveFromMatch(v: Pending) {
       homeScore = fresh.goals.home;
       awayScore = fresh.goals.away;
       utcDate = new Date(fresh.fixture.date);
+      await db.update(matches).set({ status, homeScore, awayScore, utcDate }).where(eq(matches.id, match.id));
+    }
+  } else if (match.provider === "espn" && !FINAL_FD.includes(status)) {
+    // Estaduais, Série B e Copa do Brasil pela API pública da ESPN (status já no vocabulário da football-data)
+    const slug = espnSlugOf(match.competitionCode);
+    const raw = slug ? await espn.event(slug, match.providerId) : null;
+    const fresh = raw && parseEspnEvent(raw);
+    if (fresh) {
+      ({ status, homeScore, awayScore, utcDate } = fresh);
       await db.update(matches).set({ status, homeScore, awayScore, utcDate }).where(eq(matches.id, match.id));
     }
   } else if (match.provider === "football-data" && !FINAL_FD.includes(status)) {
@@ -135,7 +146,7 @@ async function resolveFromMatch(v: Pending) {
   }
 
   if (isFinalStatus("football-data", status) && homeScore != null && awayScore != null) {
-    await setFinal(v.id, { home: homeScore, away: awayScore }, match.provider === "api-football" ? "api-football" : "football-data");
+    await setFinal(v.id, { home: homeScore, away: awayScore }, match.provider as ResultProvider);
     return true;
   }
   // Remarcada: o carimbo passa a esperar o novo horário

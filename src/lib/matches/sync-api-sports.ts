@@ -105,7 +105,7 @@ export async function learnHomeVenue(teamId: string | null, stadiumId: string) {
   const [team] = await db
     .update(teams)
     .set({ homeStadiumId: stadiumId })
-    .where(and(eq(teams.id, teamId), isNull(teams.homeStadiumId), sql`${teams.provider} in ('api-basketball', 'api-volleyball', 'api-football')`, approved))
+    .where(and(eq(teams.id, teamId), isNull(teams.homeStadiumId), sql`${teams.provider} in ('api-basketball', 'api-volleyball', 'api-football', 'espn')`, approved))
     .returning({ id: teams.id });
   // Jogos já importados do time sem local passam a ficar nesse ginásio
   if (team) await db.update(matches).set({ stadiumId }).where(and(eq(matches.homeTeamId, team.id), isNull(matches.stadiumId)));

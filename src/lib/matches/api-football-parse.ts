@@ -59,11 +59,15 @@ export function competitionName(name: string) {
 }
 
 /**
- * Nome oficial informado pela API-Football → nome do estádio no catálogo (Wikidata), quando nenhum dos
+ * Nome informado pela API-Football ou pela ESPN → nome do estádio no catálogo (Wikidata), quando nenhum dos
  * nomes do Wikidata bate. Conferido em 2026-12-28.
  */
 const VENUE_ALIASES: Record<string, string> = {
   "estadio francisco novelletto neto": "Estádio Passo d'Areia", // São José (Porto Alegre)
+  // Nomes da ESPN (conferidos em 2027-01-01)
+  "montanha dos vinhedos": "Estádio Parque Esportivo Montanha dos Vinhedos", // Bento Gonçalves
+  alfredao: "Estádio Alfredo de Castilho", // Noroeste (Bauru)
+  "estadio augustinho pires de lima": "Estádio Augustinho Lima", // Sobradinho (DF)
 };
 
 const aliasKey = (name: string) =>
