@@ -355,6 +355,12 @@ export type FirstDivisionPin = {
   clubs: LeagueClubRef[];
 };
 
+/** GET /api/me/visited: países (com carimbos e estádios distintos) e estádios carimbados pelo usuário. */
+export type VisitedSummary = {
+  countries: Array<{ iso3: string; stamps: number; stadiums: number }>;
+  stadiumIds: string[];
+};
+
 export type CountryMap = {
   country: { iso3: string; name: string };
   viewBox: string;

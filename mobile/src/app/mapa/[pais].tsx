@@ -25,7 +25,9 @@ import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
 import { PhotoCreditLine } from "@/components/stadium-bits";
 import { TeamCrest } from "@/components/team-crest";
+import { useAuth } from "@/lib/auth-context";
 import { catalogApi, useLoad } from "@/lib/catalog";
+import { visitsApi } from "@/lib/visits";
 import { remoteImage } from "@/lib/remote-image";
 import { colors, font, radius, type } from "@/theme";
 
@@ -44,6 +46,10 @@ export default function CountryMapScreen() {
   const { pais } = useLocalSearchParams<{ pais: string }>();
   const iso3 = (pais ?? "").toUpperCase();
   const { data, error, loading, reload } = useLoad(() => catalogApi.countryMap(iso3), [iso3]);
+  const { token } = useAuth();
+  // Estádios carimbados pelo usuário (selo nos pinos e na lista); sem rede, o mapa funciona sem o selo
+  const visited = useLoad(() => visitsApi(token).visited(), [token]);
+  const stamped = useMemo(() => new Set(visited.data?.stadiumIds ?? []), [visited.data]);
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
@@ -60,7 +66,7 @@ export default function CountryMapScreen() {
             </Button>
           </View>
         ) : (
-          <CountryMapView data={data} selected={selected} onSelect={setSelected} />
+          <CountryMapView data={data} selected={selected} onSelect={setSelected} stamped={stamped} />
         )}
       </SafeAreaView>
     </GestureHandlerRootView>
@@ -76,7 +82,17 @@ function BackLink() {
   );
 }
 
-function CountryMapView({ data, selected, onSelect }: { data: CountryMap; selected: string | null; onSelect: (id: string | null) => void }) {
+function CountryMapView({
+  data,
+  selected,
+  onSelect,
+  stamped,
+}: {
+  data: CountryMap;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  stamped: Set<string>;
+}) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [, , VW, VH] = data.viewBox.split(" ").map(Number);
   // Caixa do mapa na largura toda da tela; o país (VW × VH) fica inteiro e centralizado nela,
@@ -219,10 +235,13 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
     flyTo(centerOn({ x: (cx - c.tx) / c.k, y: (cy - c.ty) / c.k }, next, boxW, boxH, contentW, contentH));
   };
 
-  const rows = useMemo(
+  const [onlyStamped, setOnlyStamped] = useState(false);
+  const allRows = useMemo(
     () => pins.flatMap((pin) => pin.clubs.map((club) => ({ club, pin }))).sort((a, b) => a.club.name.localeCompare(b.club.name, "pt-BR")),
     [pins],
   );
+  const rows = onlyStamped ? allRows.filter((r) => stamped.has(r.pin.stadium.id)) : allRows;
+  const stampedCount = pins.filter((p) => stamped.has(p.stadium.id)).length;
   const dotR = 3.5 / (s * zoom);
 
   return (
@@ -259,12 +278,12 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
 
               {clusters.map((c) =>
                 c.items.length === 1 ? (
-                  <PinView key={c.items[0].stadium.id} pin={c.items[0]} k={k} tx={tx} ty={ty} onPress={() => open(c.items[0].stadium.id)} />
+                  <PinView key={c.items[0].stadium.id} pin={c.items[0]} k={k} tx={tx} ty={ty} stamped={stamped.has(c.items[0].stadium.id)} onPress={() => open(c.items[0].stadium.id)} />
                 ) : (
                   <ClusterView key={c.items.map((i) => i.stadium.id).join("-")} cluster={c} k={k} tx={tx} ty={ty} onPress={() => openCluster(c)} />
                 ),
               )}
-              {selectedPin && <PinView pin={selectedPin} k={k} tx={tx} ty={ty} onPress={() => {}} active />}
+              {selectedPin && <PinView pin={selectedPin} k={k} tx={tx} ty={ty} stamped={stamped.has(selectedPin.stadium.id)} onPress={() => {}} active />}
 
               <View style={styles.zoomBar}>
                 <Pressable onPress={() => zoomBy(2)} accessibilityRole="button" accessibilityLabel="Aproximar" style={styles.zoomBtn}>
@@ -279,7 +298,7 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
               </View>
             </View>
           </GestureDetector>
-          <Text style={[styles.small, styles.legend]}>Pinos: 1ª divisão (toque para ver o estádio) · Pontos: outros estádios · Mapa: Natural Earth</Text>
+          <Text style={[styles.small, styles.legend]}>Pinos: 1ª divisão (toque para ver o estádio) · ✓ verde: você já carimbou · Pontos: outros estádios · Mapa: Natural Earth</Text>
         </View>
 
         {chooser && (
@@ -306,6 +325,19 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
             <Text style={[type.titulo, styles.subtitle]} accessibilityRole="header">
               1ª divisão
             </Text>
+            <View style={styles.visitedBar}>
+              <Text style={styles.rowTitle}>{`Você carimbou ${stampedCount} de ${pins.length} ${pins.length === 1 ? "estádio" : "estádios"}`}</Text>
+              <Pressable
+                onPress={() => setOnlyStamped((v) => !v)}
+                disabled={stampedCount === 0 && !onlyStamped}
+                accessibilityRole="button"
+                accessibilityState={{ selected: onlyStamped, disabled: stampedCount === 0 && !onlyStamped }}
+                style={[styles.filterChip, onlyStamped && styles.filterChipOn, stampedCount === 0 && !onlyStamped && styles.disabled]}
+              >
+                <KitIcon name="stamp-visita" size={18} />
+                <Text style={styles.filterText}>Só visitados</Text>
+              </Pressable>
+            </View>
             {rows.map(({ club, pin }) => (
               <Pressable
                 key={`${club.name}-${pin.stadium.id}`}
@@ -323,9 +355,14 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
                     {pin.stadium.name}
                   </Text>
                 </View>
+                {stamped.has(pin.stadium.id) && (
+                  <View style={styles.check} accessibilityLabel="Você já carimbou">
+                    <Text style={styles.checkText}>✓</Text>
+                  </View>
+                )}
               </Pressable>
             ))}
-            {data.clubsWithoutPin.map((club) => (
+            {!onlyStamped && data.clubsWithoutPin.map((club) => (
               <View key={`sem-${club.name}`} style={[styles.row, styles.rowMuted]}>
                 <TeamCrest team={club} size={32} />
                 <View style={styles.flex}>
@@ -343,7 +380,7 @@ function CountryMapView({ data, selected, onSelect }: { data: CountryMap; select
         )}
       </ScrollView>
 
-      {selectedPin && <StadiumCard pin={selectedPin} onClose={close} />}
+      {selectedPin && <StadiumCard pin={selectedPin} stamped={stamped.has(selectedPin.stadium.id)} onClose={close} />}
     </View>
   );
 }
@@ -354,7 +391,23 @@ function usePinStyle(pin: { x: number; y: number }, k: SharedValue<number>, tx: 
   }));
 }
 
-function PinView({ pin, k, tx, ty, onPress, active }: { pin: PxPin; k: SharedValue<number>; tx: SharedValue<number>; ty: SharedValue<number>; onPress: () => void; active?: boolean }) {
+function PinView({
+  pin,
+  k,
+  tx,
+  ty,
+  onPress,
+  active,
+  stamped,
+}: {
+  pin: PxPin;
+  k: SharedValue<number>;
+  tx: SharedValue<number>;
+  ty: SharedValue<number>;
+  onPress: () => void;
+  active?: boolean;
+  stamped?: boolean;
+}) {
   const r = active ? PIN_R * 1.2 : PIN_R;
   const style = usePinStyle(pin, k, tx, ty, r);
   const club = pin.clubs[0];
@@ -364,7 +417,7 @@ function PinView({ pin, k, tx, ty, onPress, active }: { pin: PxPin; k: SharedVal
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${pin.clubs.map((c) => c.shortName ?? c.name).join(" / ")}, ${pin.stadium.name}`}
+        accessibilityLabel={`${pin.clubs.map((c) => c.shortName ?? c.name).join(" / ")}, ${pin.stadium.name}${stamped ? " (você já carimbou)" : ""}`}
         style={[styles.pin, { width: r * 2, height: r * 2, borderRadius: r }, active && styles.pinActive]}
       >
         {pin.stadium.thumbUrl ? (
@@ -378,6 +431,11 @@ function PinView({ pin, k, tx, ty, onPress, active }: { pin: PxPin; k: SharedVal
       {club?.crestUrl && (
         <View style={styles.pinCrest} pointerEvents="none">
           <TeamCrest team={club} size={16} />
+        </View>
+      )}
+      {stamped && (
+        <View style={styles.pinCheck} pointerEvents="none">
+          <Text style={styles.pinCheckText}>✓</Text>
         </View>
       )}
     </Animated.View>
@@ -401,7 +459,7 @@ function ClusterView({ cluster, k, tx, ty, onPress }: { cluster: Cluster<PxPin>;
 }
 
 /** Card que sobe: foto, escudo com mola e os dados em sequência. */
-function StadiumCard({ pin, onClose }: { pin: FirstDivisionPin; onClose: () => void }) {
+function StadiumCard({ pin, stamped, onClose }: { pin: FirstDivisionPin; stamped: boolean; onClose: () => void }) {
   const s = pin.stadium;
   const rows: Array<[string, string]> = [
     ["Capacidade", s.capacity != null ? number.format(s.capacity) : "não informada"],
@@ -442,6 +500,12 @@ function StadiumCard({ pin, onClose }: { pin: FirstDivisionPin; onClose: () => v
               </Text>
               {s.city && <Text style={type.suave}>{s.city}</Text>}
             </Animated.View>
+            {stamped && (
+              <Animated.View entering={FadeInDown.delay(220)} style={styles.stampedBadge}>
+                <KitIcon name="stamp-visita" size={18} />
+                <Text style={styles.stampedText}>Você já carimbou este estádio</Text>
+              </Animated.View>
+            )}
             <View style={styles.facts}>
               {rows.map(([label, value], i) => (
                 <Animated.View key={label} entering={FadeInDown.delay(250 + i * 70)} style={styles.fact}>
@@ -495,6 +559,17 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 10, borderRadius: radius.campo, backgroundColor: colors.branco, borderWidth: 1, borderColor: colors.linha },
   rowPressed: { backgroundColor: colors.partida },
   rowMuted: { opacity: 0.65 },
+  visitedBar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  filterChip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.linha, backgroundColor: colors.branco },
+  filterChipOn: { borderColor: colors.estadio, backgroundColor: colors.visita },
+  filterText: { fontFamily: font.sansSemi, fontSize: 14, color: colors.estadio },
+  disabled: { opacity: 0.4 },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.estadio, backgroundColor: colors.visita, alignItems: "center", justifyContent: "center" },
+  checkText: { fontFamily: font.sansBold, fontSize: 12, color: colors.estadio },
+  pinCheck: { position: "absolute", left: -4, top: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.visita, borderWidth: 1, borderColor: colors.estadio, alignItems: "center", justifyContent: "center" },
+  pinCheckText: { fontFamily: font.sansBold, fontSize: 11, color: colors.estadio, lineHeight: 13 },
+  stampedBadge: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.visita },
+  stampedText: { fontFamily: font.sansSemi, fontSize: 14, color: colors.estadio },
   rowTitle: { fontFamily: font.sansSemi, fontSize: 15, color: colors.estadio },
   backdrop: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(18,58,50,0.35)" },
   card: { position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "85%", backgroundColor: colors.marfim, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 4, borderBottomWidth: 0, borderColor: colors.ingresso, overflow: "hidden" },

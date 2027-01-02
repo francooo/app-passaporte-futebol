@@ -108,7 +108,7 @@ function prefersReducedMotion() {
  * Estádios da 1ª divisão = pino com miniatura (zoom + card); demais estádios = ponto simples.
  */
 export function CountryMap() {
-  const { data, select, selected, apiRef } = useCountryMap();
+  const { data, select, selected, apiRef, stamped } = useCountryMap();
   const [, , W, H] = data.viewBox.split(" ").map(Number);
   const box = useRef<HTMLDivElement>(null);
   const [cam, setCamState] = useState<Camera>(IDENTITY);
@@ -341,7 +341,19 @@ export function CountryMap() {
           {clusters.map((c, i) => {
             const p = screen(c);
             if (p.x < -pinUnits * 2 || p.y < -pinUnits * 2 || p.x > VW + pinUnits * 2 || p.y > VH + pinUnits * 2) return null;
-            if (c.items.length === 1) return <Pin key={c.items[0].stadium.id} pin={c.items[0]} x={p.x} y={p.y} r={pinUnits} index={i} onOpen={() => !dragged.current && select(c.items[0].stadium.id)} />;
+            if (c.items.length === 1)
+              return (
+                <Pin
+                  key={c.items[0].stadium.id}
+                  pin={c.items[0]}
+                  x={p.x}
+                  y={p.y}
+                  r={pinUnits}
+                  index={i}
+                  stamped={stamped.has(c.items[0].stadium.id)}
+                  onOpen={() => !dragged.current && select(c.items[0].stadium.id)}
+                />
+              );
             const names = c.items.map((it) => it.clubs.map((cl) => cl.shortName ?? cl.name).join(" / ")).join(", ");
             return (
               <g
@@ -370,7 +382,7 @@ export function CountryMap() {
           {selected &&
             (() => {
               const p = screen(selected);
-              return <Pin pin={selected} x={p.x} y={p.y} r={pinUnits * 1.25} index={0} onOpen={() => {}} active />;
+              return <Pin pin={selected} x={p.x} y={p.y} r={pinUnits * 1.25} index={0} stamped={stamped.has(selected.stadium.id)} onOpen={() => {}} active />;
             })()}
         </svg>
 
@@ -422,13 +434,35 @@ export function CountryMap() {
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block size-2 rounded-full border border-estadio bg-marfim" /> Outros estádios
         </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="grid size-3.5 place-items-center rounded-full border border-estadio bg-visita text-[0.55rem] font-bold text-estadio">✓</span> Você já carimbou
+        </span>
       </p>
     </div>
   );
 }
 
 /** Pino da 1ª divisão: miniatura redonda do estádio com o escudo no canto; nome no hover/foco. */
-function Pin({ pin, x, y, r, index, onOpen, active }: { pin: FirstDivisionPin; x: number; y: number; r: number; index: number; onOpen: () => void; active?: boolean }) {
+function Pin({
+  pin,
+  x,
+  y,
+  r,
+  index,
+  onOpen,
+  active,
+  stamped,
+}: {
+  pin: FirstDivisionPin;
+  x: number;
+  y: number;
+  r: number;
+  index: number;
+  onOpen: () => void;
+  active?: boolean;
+  /** O usuário já tem carimbo neste estádio: selo verde com ✓ no canto. */
+  stamped?: boolean;
+}) {
   const club = pin.clubs[0];
   const clubs = pin.clubs.map((c) => c.shortName ?? c.name).join(" / ");
   const initials = (club?.shortName ?? club?.name ?? "?").replace(/^(Club|Clube|C\.?A\.?|FC|SC)\s+/i, "").slice(0, 3).toUpperCase();
@@ -438,7 +472,7 @@ function Pin({ pin, x, y, r, index, onOpen, active }: { pin: FirstDivisionPin; x
       transform={`translate(${x} ${y})`}
       role="button"
       tabIndex={active ? -1 : 0}
-      aria-label={`${clubs}, ${pin.stadium.name}`}
+      aria-label={`${clubs}, ${pin.stadium.name}${stamped ? " (você já carimbou)" : ""}`}
       className="group cursor-pointer outline-none"
       onClick={(e) => {
         e.stopPropagation();
@@ -471,6 +505,18 @@ function Pin({ pin, x, y, r, index, onOpen, active }: { pin: FirstDivisionPin; x
           <g transform={`translate(${r * 0.72} ${r * 0.72})`}>
             <circle r={crestR} className="fill-white stroke-estadio" strokeWidth={r * 0.05} />
             <image href={club.crestUrl} x={-crestR * 0.72} y={-crestR * 0.72} width={crestR * 1.44} height={crestR * 1.44} preserveAspectRatio="xMidYMid meet" />
+          </g>
+        )}
+        {stamped && (
+          <g transform={`translate(${-r * 0.72} ${-r * 0.72})`} aria-hidden>
+            <circle r={crestR} className="fill-visita stroke-estadio" strokeWidth={r * 0.06} />
+            <path
+              d={`M ${-crestR * 0.45} 0 L ${-crestR * 0.1} ${crestR * 0.38} L ${crestR * 0.5} ${-crestR * 0.35}`}
+              className="fill-none stroke-estadio"
+              strokeWidth={r * 0.11}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </g>
         )}
         <g className={cn("pointer-events-none transition-opacity", active ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")}>
@@ -634,9 +680,12 @@ function StadiumCard({ pin }: { pin: FirstDivisionPin }) {
 
 /** Lista lateral da 1ª divisão: tocar num clube faz o mesmo voo do pino. */
 export function FirstDivisionList() {
-  const { data, select, selected } = useCountryMap();
-  const rows = data.firstDivision.flatMap((pin) => pin.clubs.map((club) => ({ club, pin })));
-  rows.sort((a, b) => a.club.name.localeCompare(b.club.name, "pt-BR"));
+  const { data, select, selected, stamped } = useCountryMap();
+  const [onlyStamped, setOnlyStamped] = useState(false);
+  const all = data.firstDivision.flatMap((pin) => pin.clubs.map((club) => ({ club, pin })));
+  all.sort((a, b) => a.club.name.localeCompare(b.club.name, "pt-BR"));
+  const rows = onlyStamped ? all.filter((r) => stamped.has(r.pin.stadium.id)) : all;
+  const stampedCount = data.firstDivision.filter((p) => stamped.has(p.stadium.id)).length;
   if (!data.league)
     return (
       <p className="rounded-xl border border-dashed border-linha p-4 text-sm text-suave">
@@ -651,6 +700,20 @@ export function FirstDivisionList() {
       <p className="-mt-1 text-sm text-suave">
         {data.league.name} · {data.league.clubCount} clubes
       </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-estadio">
+          Você carimbou {stampedCount} de {data.firstDivision.length} {data.firstDivision.length === 1 ? "estádio" : "estádios"}
+        </p>
+        <button
+          type="button"
+          onClick={() => setOnlyStamped((v) => !v)}
+          aria-pressed={onlyStamped}
+          disabled={stampedCount === 0 && !onlyStamped}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-estadio/30 px-3 text-sm font-semibold text-estadio hover:bg-partida/50 disabled:opacity-40 aria-pressed:border-estadio aria-pressed:bg-visita"
+        >
+          <KitIcon name="stamp-visita" size={18} /> Só visitados
+        </button>
+      </div>
       <ul className="flex max-h-[26rem] flex-col gap-1 overflow-y-auto rounded-xl border border-linha bg-white p-1">
         {rows.map(({ club, pin }) => (
           <li key={`${club.name}-${pin.stadium.id}`}>
@@ -661,14 +724,19 @@ export function FirstDivisionList() {
               className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-partida aria-[current]:bg-partida"
             >
               <Crest url={club.crestUrl} name={club.shortName ?? club.name} size={28} />
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-estadio">{club.name}</span>
                 <span className="block truncate text-xs text-suave">{pin.stadium.name}</span>
               </span>
+              {stamped.has(pin.stadium.id) && (
+                <span className="grid size-6 shrink-0 place-items-center rounded-full border border-estadio bg-visita text-xs font-bold text-estadio" aria-label="Você já carimbou" title="Você já carimbou">
+                  ✓
+                </span>
+              )}
             </button>
           </li>
         ))}
-        {data.clubsWithoutPin.map((club) => (
+        {!onlyStamped && data.clubsWithoutPin.map((club) => (
           <li key={`sem-${club.name}`} className="flex min-h-12 items-center gap-3 px-2 opacity-70">
             <Crest url={club.crestUrl} name={club.shortName ?? club.name} size={28} />
             <span className="min-w-0">

@@ -10,6 +10,7 @@ import type {
   VisitDetail,
   VisitList,
   VisitPhoto,
+  VisitedSummary,
 } from "@shared/api-types";
 import { PHOTO_LIMITS, type PredictionInput, type ProfileInput, type ResultInput, type VenueInput, type VisitInput } from "@shared/schemas";
 import type { Sport } from "@shared/sports";
@@ -37,6 +38,8 @@ export function visitsApi(token: string | null) {
     removePhoto: (id: string) => api<null>(`/api/photos/${encodeURIComponent(id)}`, { method: "DELETE", token }),
     stats: (teamId?: string | null) => get<FanStats>(`/api/stats${teamId ? `?time=${encodeURIComponent(teamId)}` : ""}`),
     profile: () => get<MeProfile>("/api/me"),
+    /** Países e estádios carimbados (mapa-múndi e pinos do mapa do país). */
+    visited: () => get<VisitedSummary>("/api/me/visited"),
     updateProfile: (input: ProfileInput) => api<MeProfile>("/api/me", { method: "PATCH", body: input, token }),
     searchMatches: (params: { q?: string; competicao?: string; data?: string; estadio?: string; esporte?: string }, signal?: AbortSignal) =>
       get<MatchResult[]>(`/api/matches/search?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])}`, signal),

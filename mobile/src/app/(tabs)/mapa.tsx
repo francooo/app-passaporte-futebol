@@ -1,6 +1,6 @@
 import * as Location from "expo-location";
-import { router, useLocalSearchParams, type Href } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { NearbyStadium, StadiumSummary } from "@shared/api-types";
 import { SPORT_COPY, venuePlural, venueWord } from "@shared/sport-copy";
 import { SPORT_INFO, SPORTS, type Sport } from "@shared/sports";
@@ -42,6 +42,11 @@ export default function MapaScreen() {
   const countries = useLoad(() => catalogApi.countries(sport), [sport]);
   const top = useLoad(() => catalogApi.stadiums(selected, { sport }), [selected, sport]);
   const available = useMemo(() => new Set((countries.data ?? []).map((c) => c.iso3)), [countries.data]);
+  // Países carimbados: recarrega ao voltar para a aba (um carimbo novo pinta o país)
+  const visited = useLoad(() => visitsApi(token).visited(), [token]);
+  const reloadVisited = visited.reload;
+  useFocusEffect(useCallback(() => reloadVisited(), [reloadVisited]));
+  const visitedCountries = useMemo(() => new Set((visited.data?.countries ?? []).map((c) => c.iso3)), [visited.data]);
   const country = countries.data?.find((c) => c.iso3 === selected);
   const [near, setNear] = useState<{ loading: boolean; error: string | null; items: NearbyStadium[] | null }>({ loading: false, error: null, items: null });
 
@@ -153,6 +158,7 @@ export default function MapaScreen() {
           <WorldMap
             selected={selected}
             available={available}
+            visited={visitedCountries}
             onSelect={(iso3) => {
               setSelected(iso3);
               // Futebol: tocar no país abre o mapa do país com a 1ª divisão em destaque
@@ -165,6 +171,20 @@ export default function MapaScreen() {
             {`Mapa de ${country?.name ?? selected} · 1ª divisão`}
           </Button>
         )}
+        <View style={styles.legend}>
+          <View style={styles.legendItem}>
+            <View style={[styles.swatch, { backgroundColor: colors.partida, borderColor: colors.estadio }]} />
+            <Text style={styles.small}>{`Visitado (${visitedCountries.size} ${visitedCountries.size === 1 ? "país" : "países"})`}</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.swatch, { backgroundColor: colors.estadio, borderColor: colors.estadio }]} />
+            <Text style={styles.small}>Com estádios</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.swatch, { backgroundColor: colors.ingresso, borderColor: colors.estadio }]} />
+            <Text style={styles.small}>Selecionado</Text>
+          </View>
+        </View>
         <Text style={styles.small}>Mapa: Natural Earth · Dados: Wikidata</Text>
       </View>
 
@@ -249,6 +269,9 @@ export default function MapaScreen() {
 }
 
 const styles = StyleSheet.create({
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 1 },
   title: { fontSize: 34 },
   mapBox: { borderWidth: 4, borderColor: colors.ingresso, borderRadius: radius.cartao, backgroundColor: colors.branco, padding: 12, gap: 8 },
   mapLabel: { fontSize: 11, color: colors.suave },

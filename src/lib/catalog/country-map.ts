@@ -1,6 +1,6 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
-import type { CountryMap, FirstDivisionPin, LeagueClubRef } from "@shared/api-types";
+import { and, count, countDistinct, eq, isNotNull, or, sql } from "drizzle-orm";
+import type { CountryMap, FirstDivisionPin, LeagueClubRef, VisitedSummary } from "@shared/api-types";
 import { db } from "@/db";
 import { countries, countryLeagues, leagueClubs, stadiums, visits } from "@/db/schema";
 import { projectCountry } from "./country-geo";
@@ -130,12 +130,22 @@ export async function countryMapData(iso3: string): Promise<CountryMap | null> {
   };
 }
 
-/** Estádios (entre os informados) em que o usuário já tem carimbo: selo "Você já carimbou" no card. */
-export async function stampedStadiumIds(userId: string, stadiumIds: string[]): Promise<string[]> {
-  if (!stadiumIds.length) return [];
-  const rows = await db
-    .selectDistinct({ id: visits.stadiumId })
-    .from(visits)
-    .where(and(eq(visits.userId, userId), inArray(visits.stadiumId, stadiumIds)));
-  return rows.map((r) => r.id);
+/**
+ * Países e estádios em que o usuário tem carimbo: pinta o mapa-múndi e marca os pinos do mapa do país.
+ * Um carimbo num país conta como visita ao país, qualquer que seja o esporte.
+ */
+export async function visitedSummary(userId: string): Promise<VisitedSummary> {
+  const [byCountry, ids] = await Promise.all([
+    db
+      .select({ iso3: stadiums.country, stamps: count(), stadiums: countDistinct(visits.stadiumId) })
+      .from(visits)
+      .innerJoin(stadiums, eq(stadiums.id, visits.stadiumId))
+      .where(eq(visits.userId, userId))
+      .groupBy(stadiums.country),
+    db.selectDistinct({ id: visits.stadiumId }).from(visits).where(eq(visits.userId, userId)),
+  ]);
+  return {
+    countries: byCountry.map((c) => ({ iso3: c.iso3, stamps: Number(c.stamps), stadiums: Number(c.stadiums) })),
+    stadiumIds: ids.map((r) => r.id),
+  };
 }

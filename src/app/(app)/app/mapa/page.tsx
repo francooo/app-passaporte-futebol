@@ -11,7 +11,7 @@ import { StadiumRow } from "@/components/catalog/stadium-bits";
 import { WorldMap } from "@/components/catalog/world-map";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { cn } from "@/lib/cn";
-import { countryMapData, stampedStadiumIds } from "@/lib/catalog/country-map";
+import { countryMapData, visitedSummary } from "@/lib/catalog/country-map";
 import { listCountries, listStadiums, searchStadiums } from "@/lib/catalog/queries";
 import { getCurrentUser } from "@/lib/dal";
 import { upcomingByStadium } from "@/lib/matches/queries";
@@ -52,15 +52,18 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
   const country = countries.find((c) => c.iso3 === selected);
   // Com um país escolhido (futebol): mapa do país com a 1ª divisão em destaque; sem país, o mapa-múndi
   const showCountry = sport === "futebol" && typeof pais === "string" && available.has(requested);
-  const [top, found, mapData] = await Promise.all([
+  const [top, found, mapData, visited] = await Promise.all([
     listStadiums({ country: selected, pageSize: TOP, sport }),
     q.length >= 2 && !byName ? searchStadiums(q, 12, sport) : Promise.resolve(null),
     showCountry ? countryMapData(selected) : Promise.resolve(null),
+    getCurrentUser().then((u) => visitedSummary(u.id)),
   ]);
   const pinIds = mapData?.firstDivision.map((p) => p.stadium.id) ?? [];
-  const [upcoming, stamped] = mapData
-    ? await Promise.all([upcomingByStadium(pinIds), getCurrentUser().then((u) => stampedStadiumIds(u.id, pinIds))])
-    : [new Map(), [] as string[]];
+  const upcoming = mapData ? await upcomingByStadium(pinIds) : new Map();
+  // Pinos carimbados (só os do mapa atual vão para o cliente)
+  const stampedIds = new Set(visited.stadiumIds);
+  const stamped = pinIds.filter((id) => stampedIds.has(id));
+  const visitedCountries = new Map(visited.countries.map((c) => [c.iso3, c.stamps]));
   const sportHref = (s: Sport) => `/app/mapa?${new URLSearchParams({ pais: selected, ...(s !== "futebol" ? { esporte: s } : {}) })}`;
   const source = SPORT_COPY[sport].source;
 
@@ -129,7 +132,19 @@ async function MapaContent({ searchParams }: Pick<PageProps<"/app/mapa">, "searc
         ) : (
           <>
             <p className="rotulo-display mb-2 text-xs text-suave lg:text-sm">Mapa-múndi · toque num país</p>
-            <WorldMap selected={selected} available={available} sport={sport} className="lg:my-auto" />
+            <WorldMap selected={selected} available={available} sport={sport} visited={visitedCountries} className="lg:my-auto" />
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-suave">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block size-3 rounded-sm border border-estadio bg-partida" /> Visitado ({visited.countries.length}{" "}
+                {visited.countries.length === 1 ? "país" : "países"})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block size-3 rounded-sm bg-estadio" /> Com estádios no catálogo
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block size-3 rounded-sm border border-estadio bg-ingresso" /> Selecionado
+              </span>
+            </p>
           </>
         )}
         <p className="mt-2 text-xs text-suave">
