@@ -57,6 +57,7 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
           <Stack.Screen name="comunidade/[id]" />
           <Stack.Screen name="comunidade/nova" />
           <Stack.Screen name="comunidade/pessoa/[id]" />
+          <Stack.Screen name="retrospectiva/[ano]" />
         </Stack.Protected>
         <Stack.Protected guard={status === "signedOut"}>
           <Stack.Screen name="(auth)" />

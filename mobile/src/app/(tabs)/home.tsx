@@ -1,9 +1,10 @@
 import * as Location from "expo-location";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { NearbyStadium, StadiumSummary } from "@shared/api-types";
+import { recapWindowYear } from "@shared/recap";
 import { WORLD_MAP_COUNTRIES, WORLD_MAP_VIEWBOX } from "@shared/world-map-data";
 import { Button } from "@/components/button";
 import { KitIcon } from "@/components/kit-icon";
@@ -25,6 +26,9 @@ export default function HomeScreen() {
   useReloadOnFocus(reload);
   const countries = useMemo(() => new Set((data?.items ?? []).map((v) => v.stadium.country)), [data]);
   const latest = data?.items.slice(0, 3) ?? [];
+  // Dezembro e janeiro: a retrospectiva do ano aparece na home (se houver carimbo nele)
+  const recapYear = recapWindowYear(new Date());
+  const showRecap = recapYear != null && (data?.items ?? []).some((v) => v.date?.startsWith(`${recapYear}-`));
 
   return (
     <Screen refreshing={loading && !!data} onRefresh={reload}>
@@ -73,6 +77,19 @@ export default function HomeScreen() {
           />
         </View>
       </Pressable>
+
+      {showRecap && (
+        <Pressable
+          onPress={() => router.push(`/retrospectiva/${recapYear}` as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={`Retrospectiva: seu ${recapYear} no estádio. Ver e compartilhar`}
+          style={styles.recap}
+        >
+          <Text style={styles.recapEyebrow}>RETROSPECTIVA</Text>
+          <Text style={[type.titulo, styles.recapTitle]}>Seu {recapYear} no estádio</Text>
+          <Text style={styles.recapLink}>Ver e compartilhar →</Text>
+        </Pressable>
+      )}
 
       <Pressable onPress={() => router.navigate("/estatisticas")} accessibilityRole="button" style={styles.row}>
         <View style={styles.rowLeft}>
@@ -281,6 +298,10 @@ function Nearby() {
 }
 
 const styles = StyleSheet.create({
+  recap: { gap: 2, padding: 16, borderRadius: radius.cartao, borderWidth: 4, borderColor: colors.ingresso, backgroundColor: colors.estadio },
+  recapEyebrow: { fontFamily: font.displaySemi, fontSize: 13, letterSpacing: 3, color: colors.ingresso },
+  recapTitle: { fontSize: 28, lineHeight: 34, color: colors.marfim },
+  recapLink: { fontFamily: font.sansSemi, fontSize: 14, color: colors.visita },
   link: { fontFamily: font.displaySemi, color: colors.estadio, textDecorationLine: "underline" },
   greetingRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 },
   greeting: { fontSize: 36, flexShrink: 1 },

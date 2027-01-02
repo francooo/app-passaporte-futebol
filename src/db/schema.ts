@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   customType,
   date,
   doublePrecision,
@@ -530,6 +531,25 @@ export const postLikes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+/** Quem segue quem na Comunidade (seguir é livre; perfil privado continua escondendo o passaporte). */
+export const follows = pgTable(
+  "follows",
+  {
+    followerId: text("follower_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    followeeId: text("followee_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.followerId, t.followeeId] }),
+    index("follows_followee_idx").on(t.followeeId),
+    check("follows_not_self", sql`${t.followerId} <> ${t.followeeId}`),
+  ],
 );
 
 /** Denúncia de publicação ou comentário (uma por pessoa e conteúdo). */

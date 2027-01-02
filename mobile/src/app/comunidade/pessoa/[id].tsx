@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { PostSummary } from "@shared/api-types";
 import { AuthorAvatar, LoadingFooter, PostCard } from "@/components/community-bits";
 import { AchievementGrid } from "@/components/achievements";
+import { FollowButton } from "@/components/follow-button";
 import { KitIcon } from "@/components/kit-icon";
 import { TeamCrest } from "@/components/team-crest";
 import { ApiRequestError } from "@/lib/api";
@@ -81,6 +82,15 @@ export default function PessoaScreen() {
                 Na comunidade desde {since.format(new Date(p.memberSince))} · {p.postCount} {p.postCount === 1 ? "publicação" : "publicações"}
               </Text>
               {p.bio && <Text style={type.corpo}>{p.bio}</Text>}
+              {p.followers != null && (
+                <FollowButton
+                  key={p.id}
+                  token={token}
+                  userId={p.id}
+                  me={p.me}
+                  initial={{ followers: p.followers, following: p.following, viewerFollows: p.viewerFollows }}
+                />
+              )}
             </View>
           </View>
           {p.passport ? (

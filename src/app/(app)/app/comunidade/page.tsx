@@ -42,6 +42,7 @@ async function Feed({ searchParams }: Pick<PageProps<"/app/comunidade">, "search
   const [page, stadium] = await Promise.all([listPosts(user, filters), filters.stadiumId ? getStadium(filters.stadiumId) : null]);
 
   const current: Record<string, string | null> = {
+    aba: filters.following ? "seguindo" : null,
     tipo: filters.kind ?? null,
     esporte: filters.sport ?? null,
     local: filters.stadiumId ?? null,
@@ -84,6 +85,15 @@ async function Feed({ searchParams }: Pick<PageProps<"/app/comunidade">, "search
       )}
 
       <div className="flex flex-col gap-3">
+        <nav aria-label="Publicações de quem" className="flex gap-2 border-b border-linha pb-3">
+          <FilterChip href={hrefWith({ aba: null })} active={!filters.following}>
+            Todos
+          </FilterChip>
+          <FilterChip href={hrefWith({ aba: "seguindo" })} active={Boolean(filters.following)}>
+            <KitIcon name="heart" size={20} />
+            Seguindo
+          </FilterChip>
+        </nav>
         <nav aria-label="Ordem" className="flex gap-2">
           <FilterChip href={hrefWith({ ordem: null })} active={filters.order !== "hot"}>
             Recentes
@@ -121,9 +131,13 @@ async function Feed({ searchParams }: Pick<PageProps<"/app/comunidade">, "search
       ) : (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-estadio/30 bg-white/60 p-8 text-center">
           <KitIcon name="community" size={56} />
-          <h2 className="titulo-display text-3xl text-estadio">{filtered ? "Nada por aqui ainda" : "A comunidade está começando"}</h2>
+          <h2 className="titulo-display text-3xl text-estadio">
+            {filters.following && !filtered ? "Ninguém por aqui ainda" : filtered ? "Nada por aqui ainda" : "A comunidade está começando"}
+          </h2>
           <p className="max-w-md text-suave">
-            {stadium
+            {filters.following && !filtered
+              ? "As publicações de quem você segue aparecem aqui. Abra o perfil de alguém na comunidade e toque em Seguir."
+              : stadium
               ? `Ninguém publicou sobre ${stadium.name} ainda. Que tal ser a primeira pessoa?`
               : filtered
                 ? "Nenhuma publicação com esses filtros. Tente outro tipo ou esporte."

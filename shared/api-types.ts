@@ -254,6 +254,9 @@ export type YearRecap = {
   achievements: Achievement[];
 };
 
+/** GET /api/me/recap/[ano] */
+export type RecapResponse = { recap: YearRecap; imageUrl: string };
+
 // ── Moderação (src/app/api/moderation/*) ──────────────────────────────────────
 
 type PendingBase = {
@@ -371,7 +374,14 @@ export type PublicProfile = {
     achievements: Achievement[];
   } | null;
   me: boolean;
+  /** Seguir é livre; os números aparecem mesmo em perfil privado. */
+  followers: number;
+  following: number;
+  viewerFollows: boolean;
 };
+
+/** GET /api/community/people/[id]/followers | /following */
+export type FollowPage = { items: PostAuthor[]; nextCursor: string | null };
 
 /** Publicação ou comentário com denúncias em aberto (aba Denúncias da moderação). */
 export type ReportedItem = {

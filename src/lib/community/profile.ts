@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { stadiums, teams, users, visits } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { achievementsForUser } from "@/lib/visits";
+import { followInfo } from "./follows";
 import { postCountFor, type Viewer } from "./posts";
 
 /**
@@ -30,7 +31,7 @@ export async function publicProfile(viewer: Viewer, userId: string): Promise<Pub
 
   const me = user.id === viewer.id;
   const showPassport = !user.isPrivate || me;
-  const [postCount, totals, bySport, achievements] = await Promise.all([
+  const [postCount, totals, bySport, achievements, follow] = await Promise.all([
     postCountFor(user.id, me),
     showPassport
       ? db
@@ -48,6 +49,7 @@ export async function publicProfile(viewer: Viewer, userId: string): Promise<Pub
           .orderBy(desc(count()))
       : null,
     showPassport ? achievementsForUser(user.id) : null,
+    followInfo(viewer.id, user.id),
   ]);
 
   return {
@@ -70,5 +72,6 @@ export async function publicProfile(viewer: Viewer, userId: string): Promise<Pub
           }
         : null,
     me,
+    ...follow,
   };
 }

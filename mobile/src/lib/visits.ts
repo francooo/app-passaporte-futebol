@@ -5,6 +5,7 @@ import type {
   MatchResult,
   MeProfile,
   NearbyStadium,
+  RecapResponse,
   StadiumSummary,
   TeamRef,
   VisitDetail,
@@ -36,6 +37,7 @@ export function visitsApi(token: string | null) {
     remove: (id: string) => api<null>(`/api/visits/${encodeURIComponent(id)}`, { method: "DELETE", token }),
     addPhoto: (visitId: string, photo: PickedPhoto) => sendPhoto<VisitPhoto>(`/api/visits/${encodeURIComponent(visitId)}/photos`, photo, token),
     removePhoto: (id: string) => api<null>(`/api/photos/${encodeURIComponent(id)}`, { method: "DELETE", token }),
+    recap: (year: number) => get<RecapResponse>(`/api/me/recap/${year}`),
     stats: (teamId?: string | null) => get<FanStats>(`/api/stats${teamId ? `?time=${encodeURIComponent(teamId)}` : ""}`),
     profile: () => get<MeProfile>("/api/me"),
     /** Países e estádios carimbados (mapa-múndi e pinos do mapa do país). */

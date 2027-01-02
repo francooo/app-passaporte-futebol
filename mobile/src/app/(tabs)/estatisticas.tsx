@@ -76,6 +76,15 @@ export default function EstatisticasScreen() {
             </View>
           </PerforatedFrame>
 
+          {s.recapYears?.length > 0 && (
+            <View style={styles.recapRow}>
+              <Text style={styles.recapLabel}>Retrospectiva:</Text>
+              {s.recapYears.map((y) => (
+                <Chip key={y} label={String(y)} active={false} icon="calendar" onPress={() => router.push(`/retrospectiva/${y}` as Href)} />
+              ))}
+            </View>
+          )}
+
           <Panel title="Registros por ano">
             {s.byYear.length ? <YearBars data={s.byYear} /> : <Text style={type.suave}>Seus registros ainda não têm data.</Text>}
           </Panel>
@@ -265,6 +274,8 @@ function WinRing({ rate }: { rate: number }) {
 const styles = StyleSheet.create({
   predictions: { fontSize: 22 },
   leagues: { gap: 8 },
+  recapRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  recapLabel: { fontFamily: font.displaySemi, fontSize: 18, color: colors.estadio },
   small: { fontSize: 13 },
   sportRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   flex1: { flex: 1 },

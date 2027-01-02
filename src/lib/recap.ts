@@ -1,6 +1,8 @@
 import type { Achievement, TeamRef, YearRecap } from "@shared/api-types";
 import { computeStats, type StatOptions, type StatVisit } from "./stats";
 
+export { recapWindowYear } from "../../shared/recap";
+
 /**
  * Retrospectiva do ano ("Seu ano no estádio"): os números do ano, os destaques e as conquistas desbloqueadas
  * nele. Reaproveita computeStats com os carimbos do ano. Funções puras; testes em recap.test.ts.
@@ -21,14 +23,6 @@ const moment = (v: RecapVisit) => ({
   match: label(v),
   score: v.homeScore != null && v.awayScore != null ? `${v.homeScore} x ${v.awayScore}` : null,
 });
-
-/** Ano da retrospectiva em destaque na home: em dezembro, o ano corrente; em janeiro, o anterior; fora disso, nenhum. */
-export function recapWindowYear(now: Date, timeZone = "America/Sao_Paulo"): number | null {
-  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
-  if (m === 12) return y;
-  if (m === 1) return y - 1;
-  return null;
-}
 
 /** Anos com carimbo, do mais recente para o mais antigo (histórico de retrospectivas). */
 export function recapYears(visits: Pick<RecapVisit, "day">[]) {

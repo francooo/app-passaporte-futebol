@@ -21,6 +21,7 @@ export default function ComunidadeScreen() {
   const { token } = useAuth();
   const params = useLocalSearchParams<{ local?: string; localNome?: string }>();
   const local = params.local || null;
+  const [following, setFollowing] = useState(false);
   const [order, setOrder] = useState<"recent" | "hot">("recent");
   const [kind, setKind] = useState<PostKind | null>(null);
   const [sport, setSport] = useState<Sport | null>(null);
@@ -40,6 +41,7 @@ export default function ComunidadeScreen() {
       setError(null);
       try {
         const page = await communityApi(token).feed({
+          aba: following ? "seguindo" : undefined,
           ordem: order === "hot" ? "em-alta" : undefined,
           tipo: kind ?? undefined,
           esporte: sport ?? undefined,
@@ -59,7 +61,7 @@ export default function ComunidadeScreen() {
         }
       }
     },
-    [token, order, kind, sport, local],
+    [token, following, order, kind, sport, local],
   );
 
   useEffect(() => {
@@ -98,6 +100,10 @@ export default function ComunidadeScreen() {
           </Pressable>
         </View>
       )}
+      <View style={[styles.chips, styles.tabs]}>
+        <Chip label="Todos" active={!following} onPress={() => setFollowing(false)} />
+        <Chip label="Seguindo" icon="heart" active={following} onPress={() => setFollowing(true)} />
+      </View>
       <View style={styles.chips}>
         <Chip label="Recentes" active={order === "recent"} onPress={() => setOrder("recent")} />
         <Chip label="Em alta" active={order === "hot"} onPress={() => setOrder("hot")} />
@@ -134,9 +140,11 @@ export default function ComunidadeScreen() {
           loaded && !loading && !error ? (
             <EmptyState
               icon="community"
-              title={filtered ? "Nada por aqui ainda" : "A comunidade está começando"}
+              title={following && !filtered ? "Ninguém por aqui ainda" : filtered ? "Nada por aqui ainda" : "A comunidade está começando"}
               text={
-                filtered
+                following && !filtered
+                  ? "As publicações de quem você segue aparecem aqui. Abra o perfil de alguém na comunidade e toque em Seguir."
+                  : filtered
                   ? "Nenhuma publicação com esses filtros. Tente outro tipo ou esporte."
                   : "Compartilhe uma dica de acesso, pergunte algo ou mostre um momento do seu passaporte."
               }
@@ -158,6 +166,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   chips: { flexDirection: "row", gap: 8 },
   scrollChips: { gap: 8, paddingRight: 8 },
+  tabs: { paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.linha },
   localBanner: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: radius.cartao, borderWidth: 1, borderColor: colors.linha, backgroundColor: colors.papel },
   bold: { fontFamily: font.sansBold },
   clear: { fontFamily: font.sansBold, fontSize: 14, color: colors.estadio, textDecorationLine: "underline" },

@@ -3,7 +3,7 @@ import type { CommentInput, ModerationReportInput, PostEditInput, PostInput, Rep
 import { api, API_URL } from "./api";
 import { sendPhoto, type PickedPhoto } from "./visits";
 
-export type FeedQuery = { tipo?: string; esporte?: string; local?: string; autor?: string; ordem?: string; cursor?: string };
+export type FeedQuery = { aba?: string; tipo?: string; esporte?: string; local?: string; autor?: string; ordem?: string; cursor?: string };
 
 /** Comunidade: mesmas rotas /api/community/* do web, com o token Bearer. */
 export function communityApi(token: string | null) {
@@ -26,6 +26,9 @@ export function communityApi(token: string | null) {
     removeComment: (commentId: string) => api<null>(`/api/community/comments/${enc(commentId)}`, { method: "DELETE", token }),
     report: (input: ReportInput) => api<{ alreadyReported: boolean; hidden: boolean }>("/api/community/reports", { method: "POST", body: input, token }),
     person: (id: string) => api<PublicProfile>(`/api/community/people/${enc(id)}`, { token }),
+    /** Seguir é livre; devolve os números atualizados. */
+    follow: (id: string, follow: boolean) =>
+      api<{ followers: number; following: number; viewerFollows: boolean }>(`/api/community/people/${enc(id)}/follow`, { method: follow ? "POST" : "DELETE", token }),
     /** Moderação (aba Denúncias). */
     resolveReport: (item: Pick<ReportedItem, "kind" | "id">, input: ModerationReportInput) =>
       api<{ status: string }>(`/api/moderation/reports/${item.kind}/${enc(item.id)}`, { method: "POST", body: input, token }),

@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { contentReports, postComments, postLikes, postPhotos, posts, stadiums, users, visitPhotos, visits } from "@/db/schema";
 import { hitRateLimit } from "@/lib/auth-core";
 import { AppError } from "@/lib/errors";
+import { followedIds } from "./follows";
 import { processPhoto } from "@/lib/photo-processing";
 import { listComments } from "./comments";
 import { canSee, decodeCursor, encodeCursor, excerpt } from "./rules";
@@ -132,6 +133,8 @@ export type FeedFilters = {
   sport?: Sport | null;
   stadiumId?: string | null;
   authorId?: string | null;
+  /** Aba "Seguindo": só quem a pessoa segue. */
+  following?: boolean;
   order?: "recent" | "hot";
   cursor?: string | null;
   limit?: number;
@@ -151,6 +154,7 @@ export async function listPosts(viewer: Viewer, filters: FeedFilters = {}): Prom
   if (filters.kind) where.push(eq(posts.kind, filters.kind));
   if (filters.sport) where.push(eq(posts.sport, filters.sport));
   if (filters.stadiumId) where.push(eq(posts.stadiumId, filters.stadiumId));
+  if (filters.following) where.push(sql`${posts.authorId} in ${followedIds(viewer.id)}`);
 
   let rows: SummaryRow[];
   let nextCursor: string | null = null;

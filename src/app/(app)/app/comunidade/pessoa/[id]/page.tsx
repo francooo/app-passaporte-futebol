@@ -6,6 +6,7 @@ import type { PublicProfile } from "@shared/api-types";
 import { SPORT_INFO } from "@shared/sports";
 import { AuthorAvatar } from "@/components/community/community-bits";
 import { FeedList } from "@/components/community/feed-list";
+import { FollowButton } from "@/components/community/follow-button";
 import { KitIcon } from "@/components/ui/kit-icon";
 import { AchievementGrid } from "@/components/visits/achievements";
 import { TeamCrest } from "@/components/visits/team-crest";
@@ -53,6 +54,13 @@ async function Pessoa({ params }: Pick<PageProps<"/app/comunidade/pessoa/[id]">,
             {profile.postCount === 1 ? "publicação" : "publicações"}
           </p>
           {profile.bio && <p className="mt-2 whitespace-pre-line text-tinta">{profile.bio}</p>}
+          <div className="mt-3">
+            <FollowButton
+              userId={profile.id}
+              me={profile.me}
+              initial={{ followers: profile.followers, following: profile.following, viewerFollows: profile.viewerFollows }}
+            />
+          </div>
         </div>
         {profile.me && (
           <Link href="/app/perfil" className="min-h-11 content-center self-start text-sm font-semibold text-estadio underline underline-offset-4">
