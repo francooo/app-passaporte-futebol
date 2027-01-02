@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { PostSummary } from "@shared/api-types";
 import { AuthorAvatar, LoadingFooter, PostCard } from "@/components/community-bits";
+import { AchievementGrid } from "@/components/achievements";
 import { KitIcon } from "@/components/kit-icon";
 import { TeamCrest } from "@/components/team-crest";
 import { ApiRequestError } from "@/lib/api";
@@ -117,6 +118,12 @@ export default function PessoaScreen() {
                   </Text>
                 </View>
               )}
+              {p.passport.achievements?.length > 0 && (
+                <View style={styles.achievements}>
+                  <Text style={[type.titulo, styles.achievementsTitle]}>Conquistas ({p.passport.achievements.length})</Text>
+                  <AchievementGrid items={p.passport.achievements} showLocked={false} />
+                </View>
+              )}
             </View>
           ) : (
             <View style={styles.private}>
@@ -154,6 +161,8 @@ export default function PessoaScreen() {
 }
 
 const styles = StyleSheet.create({
+  achievements: { gap: 8 },
+  achievementsTitle: { fontSize: 18 },
   safe: { flex: 1, backgroundColor: colors.marfim },
   list: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, gap: 14 },
   header: { gap: 14 },

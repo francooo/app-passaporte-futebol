@@ -196,6 +196,62 @@ export type FanStats = {
   biggestStadiums: Array<{ id: string; name: string; city: string | null; capacity: number; thumbUrl: string | null }>;
   /** Palpites com resultado: total, placares exatos e vencedor/empate certo (sem contar os exatos). */
   predictions: { judged: number; exact: number; winner: number };
+  /** Todas as conquistas, desbloqueadas ou não (ordem do catálogo). */
+  achievements: Achievement[];
+  /** 1ª divisão: país de casa e os de maior progresso. */
+  leagues: LeagueProgress[];
+  /** Anos com carimbo, do mais recente para o mais antigo (retrospectivas). */
+  recapYears: number[];
+};
+
+export type Achievement = {
+  id: string;
+  title: string;
+  description: string;
+  /** AAAA-MM-DD do carimbo que cruzou a meta; null se ainda bloqueada. */
+  unlockedAt: string | null;
+  progress: { current: number; target: number };
+};
+
+export type LeagueProgress = {
+  /** ISO3 */
+  country: string;
+  countryName: string;
+  league: string;
+  total: number;
+  stamped: number;
+  /** AAAA-MM-DD em que o último estádio que faltava foi carimbado; null se incompleta. */
+  completedAt: string | null;
+};
+
+type RecapMoment = {
+  day: string;
+  stadium: { id: string; name: string; city: string | null };
+  match: string | null;
+  score: string | null;
+};
+
+export type YearRecap = {
+  year: number;
+  stamps: number;
+  matches: number;
+  visits: number;
+  stadiums: number;
+  countries: number;
+  km: number | null;
+  /** ISO3 dos países carimbados pela primeira vez no ano. */
+  newCountries: string[];
+  /** Carimbos por mês (jan = 0). */
+  months: number[];
+  bySport: FanStats["bySport"];
+  team: FanStats["team"];
+  mostSeenTeam: { team: TeamRef; count: number } | null;
+  topStadium: { id: string; name: string; city: string | null; count: number } | null;
+  biggestStadium: FanStats["biggestStadiums"][number] | null;
+  first: RecapMoment;
+  last: RecapMoment;
+  predictions: FanStats["predictions"];
+  achievements: Achievement[];
 };
 
 // ── Moderação (src/app/api/moderation/*) ──────────────────────────────────────
@@ -311,6 +367,8 @@ export type PublicProfile = {
     stamps: number;
     bySport: Array<{ sport: Sport; stamps: number }>;
     favoriteTeam: TeamRef | null;
+    /** Só as desbloqueadas. */
+    achievements: Achievement[];
   } | null;
   me: boolean;
 };

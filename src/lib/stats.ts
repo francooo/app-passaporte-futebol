@@ -54,7 +54,7 @@ export function resultFor(teamId: string, v: Pick<StatVisit, "home" | "away" | "
   return own > other ? "W" : own === other ? "D" : "L";
 }
 
-export function computeStats(visits: StatVisit[], { home, teamId }: StatOptions): Omit<FanStats, "homeCity" | "predictions"> {
+export function computeStats(visits: StatVisit[], { home, teamId }: StatOptions): Omit<FanStats, "homeCity" | "predictions" | "achievements" | "leagues" | "recapYears"> {
   const matches = visits.filter((v) => v.kind === "match");
   // "Desempenho do seu time": um só time do coração, de futebol
   const football = matches.filter((v) => (v.sport ?? "futebol") === "futebol");

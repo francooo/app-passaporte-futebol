@@ -338,6 +338,17 @@ function CountryMapView({
                 <Text style={styles.filterText}>Só visitados</Text>
               </Pressable>
             </View>
+            {pins.length > 0 && (
+              <View style={styles.progressTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${Math.round((stampedCount / pins.length) * 100)}%` },
+                    stampedCount >= pins.length && styles.progressDone,
+                  ]}
+                />
+              </View>
+            )}
             {rows.map(({ club, pin }) => (
               <Pressable
                 key={`${club.name}-${pin.stadium.id}`}
@@ -559,6 +570,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 10, borderRadius: radius.campo, backgroundColor: colors.branco, borderWidth: 1, borderColor: colors.linha },
   rowPressed: { backgroundColor: colors.partida },
   rowMuted: { opacity: 0.65 },
+  progressTrack: { height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: colors.linha },
+  progressFill: { height: "100%", borderRadius: 4, backgroundColor: colors.estadioClaro },
+  progressDone: { backgroundColor: colors.ingresso },
   visitedBar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   filterChip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.linha, backgroundColor: colors.branco },
   filterChipOn: { borderColor: colors.estadio, backgroundColor: colors.visita },

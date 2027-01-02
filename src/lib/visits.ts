@@ -19,6 +19,9 @@ import { getMatch } from "@/lib/matches/queries";
 import { resolvePendingResultsQuickly } from "@/lib/results/resolve";
 import { expectedEndAt, isFinalStatus, needsManualResult, predictionOutcome, toScore, type ResultProvider } from "@/lib/results/rules";
 import { computeStats, type StatVisit } from "@/lib/stats";
+import { computeAchievements, pickLeagues, type AchievementVisit } from "@/lib/achievements";
+import { leagueProgress } from "@/lib/catalog/country-map";
+import { recapYears } from "@/lib/recap";
 
 /**
  * Registros do torcedor (visitas e partidas), fotos, estatísticas e perfil.
@@ -466,6 +469,11 @@ export async function statsForUser(userId: string, teamId?: string | null): Prom
       ? { city: user.homeCity, lat: user.homeLat, lng: user.homeLng }
       : null;
   const outcomes = rows.map((r) => predictionOutcome(toScore(r.predictedHomeScore, r.predictedAwayScore), toScore(r.homeScore, r.awayScore)));
+
+  const achievementVisits = toAchievementVisits(rows);
+  const allLeagues = await leagueProgress(userId, firstStampDaysOf(achievementVisits));
+  const homeCountry = await homeCountryOf(user?.favoriteTeamId ?? null, achievementVisits);
+
   return {
     ...computeStats(statVisits, { home, teamId: teamId ?? user?.favoriteTeamId ?? null }),
     homeCity: user?.homeCity ?? null,
@@ -474,7 +482,66 @@ export async function statsForUser(userId: string, teamId?: string | null): Prom
       exact: outcomes.filter((o) => o === "exact").length,
       winner: outcomes.filter((o) => o === "winner").length,
     },
+    achievements: computeAchievements(achievementVisits, allLeagues),
+    leagues: pickLeagues(allLeagues, homeCountry),
+    recapYears: recapYears(achievementVisits),
   };
+}
+
+type AchievementRow = Pick<Row, "date" | "createdAt" | "sport" | "homeScore" | "awayScore" | "predictedHomeScore" | "predictedAwayScore"> & {
+  stadium: Pick<Row["stadium"], "id" | "country" | "capacity">;
+};
+
+/** Carimbos no formato das conquistas: o dia de cada um (sem data, vale o dia do registro). */
+function toAchievementVisits(rows: AchievementRow[]): AchievementVisit[] {
+  return rows.map((r) => ({
+    day: dateString(r.date) ?? dateString(r.createdAt)!,
+    sport: r.sport,
+    stadiumId: r.stadium.id,
+    country: r.stadium.country,
+    capacity: r.stadium.capacity,
+    exactPrediction: predictionOutcome(toScore(r.predictedHomeScore, r.predictedAwayScore), toScore(r.homeScore, r.awayScore)) === "exact",
+  }));
+}
+
+function firstStampDaysOf(visits: AchievementVisit[]) {
+  const days = new Map<string, string>();
+  for (const v of visits) {
+    const d = days.get(v.stadiumId);
+    if (!d || v.day < d) days.set(v.stadiumId, v.day);
+  }
+  return days;
+}
+
+/** Conquistas de uma pessoa (perfil público): as mesmas da tela de estatísticas. */
+export async function achievementsForUser(userId: string) {
+  const rows = await db
+    .select({
+      date: visits.date,
+      createdAt: visits.createdAt,
+      sport: visits.sport,
+      homeScore: visits.homeScore,
+      awayScore: visits.awayScore,
+      predictedHomeScore: visits.predictedHomeScore,
+      predictedAwayScore: visits.predictedAwayScore,
+      stadium: summaryColumns.stadium,
+    })
+    .from(visits)
+    .innerJoin(stadiums, eq(stadiums.id, visits.stadiumId))
+    .where(eq(visits.userId, userId));
+  const list = toAchievementVisits(rows);
+  return computeAchievements(list, await leagueProgress(userId, firstStampDaysOf(list)));
+}
+
+/** País de casa para a 1ª divisão: o do time do coração; sem ele, o país com mais carimbos. */
+async function homeCountryOf(favoriteTeamId: string | null, stamps: Pick<AchievementVisit, "country">[]) {
+  if (favoriteTeamId) {
+    const [t] = await db.select({ country: teams.country }).from(teams).where(eq(teams.id, favoriteTeamId)).limit(1);
+    if (t) return t.country;
+  }
+  const counts = new Map<string, number>();
+  for (const s of stamps) counts.set(s.country, (counts.get(s.country) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 // ── Perfil ───────────────────────────────────────────────────────────────────

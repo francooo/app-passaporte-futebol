@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { StadiumThumb } from "@/components/catalog/stadium-bits";
 import { ButtonLink } from "@/components/ui/button";
 import { KitIcon, type KitIconName } from "@/components/ui/kit-icon";
+import { AchievementGrid, LeagueBars } from "@/components/visits/achievements";
 import { FilterSelect } from "@/components/visits/filter-select";
 import { YearBars, WinRing } from "@/components/visits/stats-charts";
 import { TeamCrest } from "@/components/visits/team-crest";
@@ -141,6 +142,21 @@ async function Stats({ searchParams }: Pick<PageProps<"/app/estatisticas">, "sea
             </ol>
           ) : (
             <p className="text-suave">Os locais que você registrou não têm capacidade informada.</p>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-3 lg:gap-6">
+        <div className="lg:col-span-2">
+          <Panel title="Conquistas" subtitle={`${s.achievements.filter((a) => a.unlockedAt).length} de ${s.achievements.length} desbloqueadas`}>
+            <AchievementGrid items={s.achievements} />
+          </Panel>
+        </div>
+        <Panel title="1ª divisão" subtitle="Estádios dos clubes da elite que você já carimbou">
+          {s.leagues.length ? (
+            <LeagueBars leagues={s.leagues} />
+          ) : (
+            <p className="text-suave">Carimbe um estádio de um clube da 1ª divisão para acompanhar o progresso na liga.</p>
           )}
         </Panel>
       </div>

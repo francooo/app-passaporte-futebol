@@ -7,6 +7,7 @@ import { SPORT_INFO } from "@shared/sports";
 import { AuthorAvatar } from "@/components/community/community-bits";
 import { FeedList } from "@/components/community/feed-list";
 import { KitIcon } from "@/components/ui/kit-icon";
+import { AchievementGrid } from "@/components/visits/achievements";
 import { TeamCrest } from "@/components/visits/team-crest";
 import { listPosts } from "@/lib/community/posts";
 import { publicProfile } from "@/lib/community/profile";
@@ -90,6 +91,12 @@ async function Pessoa({ params }: Pick<PageProps<"/app/comunidade/pessoa/[id]">,
             <p className="flex items-center gap-2 text-tinta">
               <TeamCrest team={profile.passport.favoriteTeam} size={28} /> Time do coração: <strong>{profile.passport.favoriteTeam.name}</strong>
             </p>
+          )}
+          {profile.passport.achievements.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="font-display text-lg font-semibold text-estadio">Conquistas ({profile.passport.achievements.length})</h3>
+              <AchievementGrid items={profile.passport.achievements} showLocked={false} />
+            </div>
           )}
         </section>
       ) : (

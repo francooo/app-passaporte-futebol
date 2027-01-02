@@ -1,10 +1,11 @@
 import "server-only";
-import { and, count, countDistinct, eq, isNotNull, or, sql } from "drizzle-orm";
-import type { CountryMap, FirstDivisionPin, LeagueClubRef, VisitedSummary } from "@shared/api-types";
+import { and, count, countDistinct, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import type { CountryMap, FirstDivisionPin, LeagueClubRef, LeagueProgress, VisitedSummary } from "@shared/api-types";
 import { db } from "@/db";
 import { countries, countryLeagues, leagueClubs, stadiums, visits } from "@/db/schema";
 import { projectCountry } from "./country-geo";
 import { commonsThumb } from "./rules";
+import { leagueProgressFor } from "../achievements";
 
 /** Mapa do país: contorno, pinos da 1ª divisão (com miniatura) e os demais estádios (pontos). */
 export async function countryMapData(iso3: string): Promise<CountryMap | null> {
@@ -148,4 +149,50 @@ export async function visitedSummary(userId: string): Promise<VisitedSummary> {
     countries: byCountry.map((c) => ({ iso3: c.iso3, stamps: Number(c.stamps), stadiums: Number(c.stadiums) })),
     stadiumIds: ids.map((r) => r.id),
   };
+}
+
+/** Dia do primeiro carimbo em cada estádio (sem data, vale o dia do registro). */
+export async function firstStampDays(userId: string) {
+  const rows = await db
+    .select({ id: visits.stadiumId, day: sql<string>`min(coalesce(${visits.date}, ${visits.createdAt}::date))::text` })
+    .from(visits)
+    .where(eq(visits.userId, userId))
+    .groupBy(visits.stadiumId);
+  return new Map(rows.map((r) => [r.id, r.day]));
+}
+
+/**
+ * Progresso do usuário na 1ª divisão de cada país com liga publicada: estádios (com pino no mapa) dos clubes
+ * atuais e quantos ele já carimbou. Mesmo filtro de clubes e estádios de countryMapData.
+ */
+export async function leagueProgress(userId: string, firstDays?: Map<string, string>): Promise<LeagueProgress[]> {
+  const [rows, days] = await Promise.all([
+    db
+      .select({ country: countryLeagues.country, countryName: countries.namePt, league: countryLeagues.name, stadiumId: leagueClubs.stadiumId })
+      .from(leagueClubs)
+      .innerJoin(countryLeagues, eq(countryLeagues.country, leagueClubs.country))
+      .innerJoin(countries, eq(countries.iso3, leagueClubs.country))
+      .innerJoin(stadiums, eq(stadiums.id, leagueClubs.stadiumId))
+      .where(
+        and(
+          isNotNull(countryLeagues.publishedAt),
+          ne(countryLeagues.status, "sem-liga"),
+          or(eq(leagueClubs.lastSeenAt, countryLeagues.publishedAt), eq(leagueClubs.override, "incluir")),
+          sql`${leagueClubs.override} is distinct from 'excluir'`,
+          eq(stadiums.status, "approved"),
+          eq(stadiums.country, leagueClubs.country),
+          sql`'futebol' = any(${stadiums.sports})`,
+          isNotNull(stadiums.lat),
+          isNotNull(stadiums.lng),
+        ),
+      ),
+    firstDays ?? firstStampDays(userId),
+  ]);
+  const byCountry = new Map<string, { countryName: string; league: string; ids: string[] }>();
+  for (const r of rows) {
+    const e = byCountry.get(r.country) ?? { countryName: r.countryName, league: r.league ?? "", ids: [] };
+    e.ids.push(r.stadiumId!);
+    byCountry.set(r.country, e);
+  }
+  return [...byCountry].map(([country, e]) => ({ country, countryName: e.countryName, league: e.league, ...leagueProgressFor(e.ids, days) }));
 }

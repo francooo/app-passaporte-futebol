@@ -1,9 +1,10 @@
 import { SPORT_INFO } from "@shared/sports";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Text as SvgText } from "react-native-svg";
 import type { FanStats } from "@shared/api-types";
+import { AchievementGrid, LeagueBar } from "@/components/achievements";
 import { Button } from "@/components/button";
 import { KitIcon, type KitIconName } from "@/components/kit-icon";
 import { Screen } from "@/components/screen";
@@ -157,6 +158,24 @@ export default function EstatisticasScreen() {
             )}
           </Panel>
 
+          {s.achievements?.length > 0 && (
+            <Panel title="Conquistas" subtitle={`${s.achievements.filter((a) => a.unlockedAt).length} de ${s.achievements.length} desbloqueadas`}>
+              <AchievementGrid items={s.achievements} />
+            </Panel>
+          )}
+
+          <Panel title="1ª divisão" subtitle="Estádios dos clubes da elite que você já carimbou">
+            {s.leagues?.length ? (
+              <View style={styles.leagues}>
+                {s.leagues.map((l) => (
+                  <LeagueBar key={l.country} league={l} onPress={() => router.push(`/mapa/${l.country}` as Href)} />
+                ))}
+              </View>
+            ) : (
+              <Text style={type.suave}>Carimbe um estádio de um clube da 1ª divisão para acompanhar o progresso na liga.</Text>
+            )}
+          </Panel>
+
           {s.predictions.judged > 0 && (
             <Panel title="Seus palpites">
               <Text style={[type.titulo, styles.predictions]}>
@@ -245,6 +264,7 @@ function WinRing({ rate }: { rate: number }) {
 
 const styles = StyleSheet.create({
   predictions: { fontSize: 22 },
+  leagues: { gap: 8 },
   small: { fontSize: 13 },
   sportRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   flex1: { flex: 1 },

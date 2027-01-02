@@ -714,6 +714,21 @@ export function FirstDivisionList() {
           <KitIcon name="stamp-visita" size={18} /> Só visitados
         </button>
       </div>
+      {data.firstDivision.length > 0 && (
+        <span
+          className="h-2 overflow-hidden rounded-full bg-linha/60"
+          role="progressbar"
+          aria-label="Estádios da 1ª divisão carimbados"
+          aria-valuenow={stampedCount}
+          aria-valuemin={0}
+          aria-valuemax={data.firstDivision.length}
+        >
+          <span
+            className={`block h-full rounded-full ${stampedCount >= data.firstDivision.length ? "bg-ingresso" : "bg-estadio-claro"}`}
+            style={{ width: `${Math.round((stampedCount / data.firstDivision.length) * 100)}%` }}
+          />
+        </span>
+      )}
       <ul className="flex max-h-[26rem] flex-col gap-1 overflow-y-auto rounded-xl border border-linha bg-white p-1">
         {rows.map(({ club, pin }) => (
           <li key={`${club.name}-${pin.stadium.id}`}>
