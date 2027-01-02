@@ -4,6 +4,7 @@ import type { LoginInput, RecoverInput, SignupInput } from "@shared/schemas";
 import { api, ApiRequestError } from "./api";
 import { getGoogleIdToken, googleSignOut } from "./google-signin";
 import { tokenStorage } from "./token-storage";
+import { biometric } from "./biometric";
 
 type Status = "loading" | "signedOut" | "signedIn";
 
@@ -68,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api("/api/mobile/auth/logout", { method: "POST", token }).catch(() => {});
         await googleSignOut();
         await tokenStorage.clear();
+        // Sem sessão, sem bloqueio: quem entrar de novo liga a biometria no Perfil
+        await biometric.setEnabled(false);
         setToken(null);
         setUser(null);
         setStatus("signedOut");

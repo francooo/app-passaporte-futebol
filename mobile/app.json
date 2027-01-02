@@ -2,7 +2,7 @@
   "expo": {
     "name": "Passaporte Esportivo",
     "slug": "passaporte-esportivo",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "passaporteesportivo",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "br.com.passaporteesportivo.app",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#123A32"
@@ -28,6 +28,12 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "O Passaporte Esportivo usa o Face ID para destravar o app."
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

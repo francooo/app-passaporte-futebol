@@ -2,6 +2,7 @@ import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { Button } from "@/components/button";
+import { BiometricCard } from "@/components/biometric-card";
 import { KitIcon, type KitIconName } from "@/components/kit-icon";
 import { ProfileSettings } from "@/components/profile-settings";
 import { Screen } from "@/components/screen";
@@ -130,6 +131,7 @@ export default function PerfilScreen() {
       </Text>
       <View style={styles.list}>
         <PrivacyCard userId={user?.id} />
+        <BiometricCard />
         {sections.map((s) => (
           <View key={s.title} style={styles.item}>
             <View style={styles.itemIcon}>

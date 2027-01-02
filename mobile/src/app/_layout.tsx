@@ -6,6 +6,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BiometricGate } from "@/components/biometric-gate";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { colors } from "@/theme";
 
@@ -63,6 +64,7 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>
+      {status === "signedIn" && <BiometricGate />}
     </>
   );
 }
