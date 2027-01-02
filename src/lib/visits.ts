@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { FanStats, MeProfile, TeamRef, VisitDetail, VisitList, VisitPhoto, VisitResultState, VisitSummary } from "@shared/api-types";
+import type { FanStats, MeProfile, TeamRef, VisitDetail, VisitList, VisitPhoto, VisitResultState, VisitSummary, YearRecap } from "@shared/api-types";
 import { PHOTO_LIMITS, type predictionSchema, type resultSchema, type visitSchema } from "@shared/schemas";
 import { predictionError, scoreError, SPORTS, type Sport } from "@shared/sports";
 import type { z } from "zod";
@@ -21,7 +21,7 @@ import { expectedEndAt, isFinalStatus, needsManualResult, predictionOutcome, toS
 import { computeStats, type StatVisit } from "@/lib/stats";
 import { computeAchievements, pickLeagues, type AchievementVisit } from "@/lib/achievements";
 import { leagueProgress } from "@/lib/catalog/country-map";
-import { recapYears } from "@/lib/recap";
+import { computeRecap, recapYears, type RecapVisit } from "@/lib/recap";
 
 /**
  * Registros do torcedor (visitas e partidas), fotos, estatísticas e perfil.
@@ -438,14 +438,8 @@ export async function getPhoto(userId: string, photoId: string, size: "thumb" | 
 
 // ── Estatísticas ─────────────────────────────────────────────────────────────
 
-export async function statsForUser(userId: string, teamId?: string | null): Promise<FanStats> {
-  const [user] = await db
-    .select({ homeCity: users.homeCity, homeLat: users.homeLat, homeLng: users.homeLng, favoriteTeamId: users.favoriteTeamId })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  const rows = await baseQuery().where(eq(visits.userId, userId));
-  const statVisits: StatVisit[] = rows.map((r) => ({
+function toStatVisit(r: Row): StatVisit {
+  return {
     kind: r.kind,
     sport: r.sport,
     date: dateString(r.date),
@@ -463,11 +457,26 @@ export async function statsForUser(userId: string, teamId?: string | null): Prom
     away: teamRef(r.away),
     homeScore: r.homeScore,
     awayScore: r.awayScore,
-  }));
+  };
+}
+
+/** Cidade de casa (para os km) e time do coração do usuário. */
+async function statContext(userId: string) {
+  const [user] = await db
+    .select({ homeCity: users.homeCity, homeLat: users.homeLat, homeLng: users.homeLng, favoriteTeamId: users.favoriteTeamId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   const home =
     user?.homeCity && user.homeLat != null && user.homeLng != null
       ? { city: user.homeCity, lat: user.homeLat, lng: user.homeLng }
       : null;
+  return { user, home };
+}
+
+export async function statsForUser(userId: string, teamId?: string | null): Promise<FanStats> {
+  const [{ user, home }, rows] = await Promise.all([statContext(userId), baseQuery().where(eq(visits.userId, userId))]);
+  const statVisits = rows.map(toStatVisit);
   const outcomes = rows.map((r) => predictionOutcome(toScore(r.predictedHomeScore, r.predictedAwayScore), toScore(r.homeScore, r.awayScore)));
 
   const achievementVisits = toAchievementVisits(rows);
@@ -511,6 +520,19 @@ function firstStampDaysOf(visits: AchievementVisit[]) {
     if (!d || v.day < d) days.set(v.stadiumId, v.day);
   }
   return days;
+}
+
+/** Retrospectiva de um ano (null se não houver carimbo nele). */
+export async function recapForUser(userId: string, year: number): Promise<YearRecap | null> {
+  const [{ user, home }, rows] = await Promise.all([statContext(userId), baseQuery().where(eq(visits.userId, userId))]);
+  const recapVisits: RecapVisit[] = rows.map((r) => ({
+    ...toStatVisit(r),
+    day: dateString(r.date) ?? dateString(r.createdAt)!,
+    prediction: predictionOutcome(toScore(r.predictedHomeScore, r.predictedAwayScore), toScore(r.homeScore, r.awayScore)),
+  }));
+  const list = toAchievementVisits(rows);
+  const achievements = computeAchievements(list, await leagueProgress(userId, firstStampDaysOf(list)));
+  return computeRecap(recapVisits, year, achievements, { home, teamId: user?.favoriteTeamId ?? null });
 }
 
 /** Conquistas de uma pessoa (perfil público): as mesmas da tela de estatísticas. */

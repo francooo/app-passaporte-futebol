@@ -77,6 +77,19 @@ async function Stats({ searchParams }: Pick<PageProps<"/app/estatisticas">, "sea
         )}
       </ul>
 
+      {s.recapYears.length > 0 && (
+        <nav aria-label="Retrospectivas" className="flex flex-wrap items-center gap-2 rounded-2xl border border-linha bg-white/80 p-4">
+          <span className="flex items-center gap-2 font-display text-xl font-semibold text-estadio">
+            <KitIcon name="calendar" size={26} /> Retrospectiva:
+          </span>
+          {s.recapYears.map((y) => (
+            <Link key={y} href={`/app/retrospectiva/${y}`} className="rounded-full border border-estadio/30 px-3 py-1 font-display text-lg text-estadio hover:bg-partida">
+              {y}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-3 lg:gap-6">
         <Panel title="Registros por ano">
           {s.byYear.length ? <YearBars data={s.byYear} /> : <p className="text-suave">Seus registros ainda não têm data.</p>}

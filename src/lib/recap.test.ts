@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Achievement } from "@shared/api-types";
-import { computeRecap, recapYears, type RecapVisit } from "./recap";
+import { computeRecap, recapWindowYear, recapYears, type RecapVisit } from "./recap";
 
 const stadium = (id: string, country = "BRA", capacity: number | null = 40_000) => ({
   id,
@@ -67,5 +67,19 @@ describe("computeRecap", () => {
 describe("recapYears", () => {
   it("anos com carimbo, do mais recente", () => {
     expect(recapYears([{ day: "2025-01-01" }, { day: "2026-05-05" }, { day: "2025-09-09" }])).toEqual([2026, 2025]);
+  });
+});
+
+describe("recapWindowYear", () => {
+  it("mostra o ano corrente em dezembro e o anterior em janeiro", () => {
+    expect(recapWindowYear(new Date("2026-12-05T12:00:00Z"))).toBe(2026);
+    expect(recapWindowYear(new Date("2027-01-02T12:00:00Z"))).toBe(2026);
+    expect(recapWindowYear(new Date("2027-01-31T12:00:00Z"))).toBe(2026);
+  });
+  it("fora da janela não mostra nada (no fuso de Brasília)", () => {
+    expect(recapWindowYear(new Date("2027-02-01T12:00:00Z"))).toBeNull();
+    expect(recapWindowYear(new Date("2026-11-30T12:00:00Z"))).toBeNull();
+    // 01/02 às 01h UTC ainda é 31/01 em Brasília
+    expect(recapWindowYear(new Date("2027-02-01T01:00:00Z"))).toBe(2026);
   });
 });

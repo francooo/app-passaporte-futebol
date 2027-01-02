@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, countDistinct, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, count, countDistinct, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { CountryMap, FirstDivisionPin, LeagueClubRef, LeagueProgress, VisitedSummary } from "@shared/api-types";
 import { db } from "@/db";
 import { countries, countryLeagues, leagueClubs, stadiums, visits } from "@/db/schema";
@@ -195,4 +195,12 @@ export async function leagueProgress(userId: string, firstDays?: Map<string, str
     byCountry.set(r.country, e);
   }
   return [...byCountry].map(([country, e]) => ({ country, countryName: e.countryName, league: e.league, ...leagueProgressFor(e.ids, days) }));
+}
+
+/** Nomes em português de países (ISO3), na ordem recebida. */
+export async function countryNames(iso3s: string[]) {
+  if (iso3s.length === 0) return [];
+  const rows = await db.select({ iso3: countries.iso3, name: countries.namePt }).from(countries).where(inArray(countries.iso3, iso3s));
+  const byIso = new Map(rows.map((r) => [r.iso3, r.name]));
+  return iso3s.map((c) => byIso.get(c) ?? c);
 }

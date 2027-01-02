@@ -8,6 +8,7 @@ import { NearbyStadiums } from "@/components/visits/nearby-stadiums";
 import { PassportMap } from "@/components/visits/passport-map";
 import { VisitStamp } from "@/components/visits/visit-stamp";
 import { getCurrentUser } from "@/lib/dal";
+import { recapWindowYear } from "@/lib/recap";
 import { listVisits } from "@/lib/visits";
 
 export default function HomePage() {
@@ -57,6 +58,9 @@ async function Passport() {
   const list = await listVisits(user.id);
   const countries = new Set(list.items.map((v) => v.stadium.country));
   const latest = list.items.slice(0, 3);
+  // Dezembro e janeiro: a retrospectiva do ano aparece na home (se houver carimbo nele)
+  const recapYear = recapWindowYear(new Date());
+  const showRecap = recapYear != null && list.items.some((v) => v.date?.startsWith(`${recapYear}-`));
 
   return (
     <>
@@ -90,6 +94,18 @@ async function Passport() {
         </Ticket>
 
         <aside className="flex flex-col gap-5 lg:col-span-4">
+          {showRecap && (
+            <Link
+              href={`/app/retrospectiva/${recapYear}`}
+              className="flex flex-col gap-1 rounded-2xl border-4 border-ingresso bg-estadio p-5 text-marfim shadow-sm hover:bg-estadio-claro"
+            >
+              <span className="font-display text-sm uppercase tracking-widest text-ingresso">Retrospectiva</span>
+              <span className="titulo-display text-3xl text-marfim">Seu {recapYear} no estádio</span>
+              <span className="flex items-center gap-1 text-sm font-semibold text-visita">
+                Ver e compartilhar <KitIcon name="arrow-right" size={16} />
+              </span>
+            </Link>
+          )}
           <Link
             href="/app/passaporte"
             className="papel flex flex-1 flex-col justify-between gap-4 rounded-2xl border border-estadio/10 p-5 shadow-sm lg:p-6"
